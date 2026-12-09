@@ -1,0 +1,19 @@
+import { z } from 'zod';
+
+// Fail fast at startup if configuration is missing, instead of crashing mid-request.
+const schema = z.object({
+  NODE_ENV: z.enum(['development', 'production', 'test']).default('development'),
+  PORT: z.coerce.number().default(5000),
+  DATABASE_URL: z.url(),
+  DB_SSL_CA: z.string().default('./prod-ca-2021.crt'),
+  FRONTEND_URL: z.url().default('http://localhost:5173'),
+  SUPABASE_URL: z.url(),
+});
+
+const parsed = schema.safeParse(process.env);
+if (!parsed.success) {
+  console.error('Invalid environment variables:\n' + z.prettifyError(parsed.error));
+  process.exit(1);
+}
+
+export const env = parsed.data;
