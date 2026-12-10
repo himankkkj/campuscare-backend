@@ -64,8 +64,12 @@ export async function countOpen() {
 export async function createIssue({ title, description, categoryId, spotId, landmark, reporterId, isAnonymous, photoPath }) {
   const { rows } = await pool.query(
     `with new_issue as (
+       -- Only on a spot, building and category still in use (none archived); otherwise no row.
        insert into issues (title, description, category_id, spot_id, landmark, reporter_id, is_anonymous)
-       values ($1, $2, $3, $4, $5, $6, $7)
+       select $1, $2, $3, $4, $5, $6, $7
+       where exists (select 1 from spots s join buildings b on b.id = s.building_id
+                     where s.id = $4 and not s.archived and not b.archived)
+         and exists (select 1 from categories c where c.id = $3 and not c.archived)
        returning id
      ), photo as (
        insert into issue_photos (issue_id, path, kind)

@@ -82,15 +82,10 @@ export async function postIssue(req, res) {
     });
   }
 
-  try {
-    const created = await createIssue({ ...body, reporterId: req.user.id });
-    res.status(201).json(created);
-  } catch (err) {
-    if (err.code === '23503') {
-      return res.status(400).json({ error: "That building spot or category doesn't exist. Pick it again from the list." });
-    }
-    throw err;
-  }
+  const created = await createIssue({ ...body, reporterId: req.user.id });
+  // No row: the spot, its building or the category doesn't exist or was archived by an admin.
+  if (!created) return res.status(400).json({ error: "That building spot or category isn't available any more. Pick it again from the list." });
+  res.status(201).json(created);
 }
 
 const issueId = (req) => z.coerce.number().int().positive().parse(req.params.id);
