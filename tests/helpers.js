@@ -97,5 +97,5 @@ export async function startApi(db, { supabaseUrl = 'http://localhost:9' } = {}) 
     return { status: res.status, body: await res.json() };
   };
 
-  return { request, close: () => server.close() };
+  return { request, base, close: () => server.close() };
 }
