@@ -8,9 +8,11 @@ import {
   createIssue,
   findFeed,
   findIssue,
+  findIssueStatus,
   HIDE_AFTER_REPORTS,
   findSimilar,
   issueIsVisible,
+  settleFix,
   toggleUpvote,
 } from '../models/issue.model.js';
 
@@ -125,4 +127,44 @@ export async function postUpvote(req, res) {
   const id = z.coerce.number().int().positive().parse(req.params.id);
   if (!(await issueIsVisible(id))) return res.status(404).json({ error: 'Issue not found' });
   res.json(await toggleUpvote(req.user.id, id));
+}
+
+// The reporter answers "is it fixed?" once an admin marks the issue fixed.
+async function fixAwaitingReporter(req, res) {
+  const id = issueId(req);
+  const issue = await findIssueStatus(id);
+  if (!issue) {
+    res.status(404).json({ error: "This issue doesn't exist or has been removed." });
+    return null;
+  }
+  if (issue.reporter_id !== req.user.id) {
+    res.status(403).json({ error: 'Only the person who reported this issue can confirm or reopen it.' });
+    return null;
+  }
+  if (issue.status !== 'fixed') {
+    res.status(409).json({ error: 'This issue is not waiting for confirmation.' });
+    return null;
+  }
+  return id;
+}
+
+export async function postConfirm(req, res) {
+  const id = await fixAwaitingReporter(req, res);
+  if (!id) return;
+  await settleFix({ issueId: id, userId: req.user.id, status: 'closed' });
+  res.json({ status: 'closed' });
+}
+
+export async function postReopen(req, res) {
+  const { note } = z
+    .object({ note: z.string().trim().max(1000, 'Keep it under 1000 characters.').optional().transform((n) => n || undefined) })
+    .parse(req.body ?? {});
+  // The note becomes a comment, so it follows the comment ban.
+  if (note && req.user.banned_at) {
+    return res.status(403).json({ error: 'Your account can no longer comment. Reopen without a note.' });
+  }
+  const id = await fixAwaitingReporter(req, res);
+  if (!id) return;
+  await settleFix({ issueId: id, userId: req.user.id, status: 'reopened', note });
+  res.json({ status: 'reopened' });
 }

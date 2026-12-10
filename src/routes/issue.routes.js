@@ -5,7 +5,9 @@ import {
   getIssue,
   getSimilar,
   postComment,
+  postConfirm,
   postIssue,
+  postReopen,
   postReport,
   postUpvote,
 } from '../controllers/issue.controller.js';
@@ -22,5 +24,7 @@ router.get('/:id', getIssue);               // GET  /api/issues/:id  (detail: ph
 router.post('/:id/upvote', postUpvote);     // POST /api/issues/:id/upvote  (toggles "me too")
 router.post('/:id/comments', postComment);  // POST /api/issues/:id/comments
 router.post('/:id/report', postReport);     // POST /api/issues/:id/report  (flag spam/offensive/off-topic)
+router.post('/:id/confirm', postConfirm);   // POST /api/issues/:id/confirm  (reporter: yes, it's fixed)
+router.post('/:id/reopen', postReopen);     // POST /api/issues/:id/reopen   (reporter: still broken) { note? }
 
 export default router;

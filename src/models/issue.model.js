@@ -189,3 +189,24 @@ export async function toggleUpvote(userId, issueId) {
   const { rows } = await pool.query('select count(*)::int as upvotes from upvotes where issue_id = $1', [issueId]);
   return { voted, upvotes: rows[0].upvotes };
 }
+
+// Who reported an issue and where it stands; null if it's gone, merged or removed.
+export async function findIssueStatus(id) {
+  const { rows } = await pool.query(
+    `select reporter_id, status from issue_summary where id = $1 and merged_into is null and status <> 'removed'`,
+    [id],
+  );
+  return rows[0] ?? null;
+}
+
+// The reporter's answer to "is it fixed?": closed, or reopened with an optional note as a comment.
+export async function settleFix({ issueId, userId, status, note }) {
+  await pool.query(
+    `with change as (
+       insert into status_changes (issue_id, status, changed_by) values ($1, $3, $2) returning 1
+     )
+     insert into comments (issue_id, user_id, body)
+     select $1, $2, $4 where $4::text is not null`,
+    [issueId, userId, status, note ?? null],
+  );
+}
