@@ -34,7 +34,7 @@ async function activeIssue(req, res) {
 
 export async function getQueue(req, res) {
   const { filter } = z
-    .object({ filter: z.enum(['open', 'unassigned', 'overdue', 'flagged', 'fixed']).default('open') })
+    .object({ filter: z.enum(['all', 'open', 'unassigned', 'overdue', 'flagged', 'fixed']).default('open') })
     .parse(req.query);
   res.json(await findQueue(filter));
 }

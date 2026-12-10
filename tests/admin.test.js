@@ -51,6 +51,12 @@ describe('/api/admin', () => {
     assert.equal(body.items.find((i) => i.title === 'spam 1').report_count, 1);
   });
 
+  test('filter=all returns every queue issue at once, so tabs can switch without a request', async () => {
+    const { body } = await call('GET', '/admin/queue?filter=all');
+    assert.equal(body.items.length, 6);
+    assert.equal(body.counts.open, 6);
+  });
+
   test('filters: overdue and flagged', async () => {
     assert.deepEqual((await call('GET', '/admin/queue?filter=overdue')).body.items.map((i) => i.title), ['Wire sparking']);
     assert.deepEqual((await call('GET', '/admin/queue?filter=flagged')).body.items.map((i) => i.title), ['spam 1']);

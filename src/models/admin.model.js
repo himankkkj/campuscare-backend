@@ -27,7 +27,7 @@ export async function findQueue(filter) {
        join users u on u.id = q.reporter_id
        left join departments d on d.id = q.department_id
        left join user_strikes st on st.user_id = q.reporter_id
-       where ${FILTERS[filter]}
+       where ${filter === 'all' ? 'true' : FILTERS[filter]}
        order by q.priority desc, q.created_at asc`,
     ),
     pool.query(
