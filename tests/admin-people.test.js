@@ -80,6 +80,16 @@ describe('/api/admin: bulk edits, queue stats and people', () => {
     assert.deepEqual(body.invites, []); // the admin's own invite is used up
   });
 
+  test('one person: their numbers and latest posts, newest first', async () => {
+    const { status, body } = await call('GET', `/admin/users/${ASHA}`);
+    assert.equal(status, 200);
+    assert.equal(body.name, 'Asha');
+    assert.equal(body.posts, 2);
+    assert.deepEqual(body.recent.map((p) => p.title), ['Leak 2', 'Leak 1']);
+    assert.equal((await call('GET', '/admin/users/44444444-4444-4444-4444-444444444444')).status, 404);
+    assert.equal((await call('GET', `/admin/users/${ASHA}`, undefined, asha)).status, 403);
+  });
+
   test('inviting: an existing student is promoted now, a new email is invited, repeats are noted', async () => {
     const r = await call('POST', '/admin/invites', { emails: ['01fe25bcs002@kletech.ac.in', 'Warden@Gmail.com', 'admin@gmail.com'] });
     assert.equal(r.status, 201);

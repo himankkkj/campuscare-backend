@@ -6,6 +6,7 @@ import {
   departmentExists,
   findIssueState,
   findPeople,
+  findPerson,
   findQueue,
   findUser,
   inviteAdmin,
@@ -136,6 +137,12 @@ export async function postRemove(req, res) {
 
 export async function getPeople(req, res) {
   res.json(await findPeople());
+}
+
+export async function getPerson(req, res) {
+  const person = await findPerson(z.guid().parse(req.params.id));
+  if (!person) return res.status(404).json({ error: 'User not found.' });
+  res.json(person);
 }
 
 // Invite one or more admins by email. Existing accounts are promoted straight away.

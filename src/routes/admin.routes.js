@@ -2,6 +2,7 @@ import { Router } from 'express';
 import {
   deleteInvite,
   getPeople,
+  getPerson,
   getQueue,
   patchIssue,
   postAfterPhoto,
@@ -28,6 +29,7 @@ router.post('/issues/:id/remove', postRemove);                // strike for the 
 router.get('/people', getPeople);                             // everyone + unused invites
 router.post('/invites', postInvites);                         // { emails: [] }
 router.delete('/invites/:email', deleteInvite);
+router.get('/users/:id', getPerson);                          // details drawer: numbers + latest posts
 router.post('/users/:id/ban', postBan);                       // { banned: true | false }
 router.post('/users/:id/role', postRole);                     // { role: 'student' | 'admin' }
 

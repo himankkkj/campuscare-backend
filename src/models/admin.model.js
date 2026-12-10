@@ -69,6 +69,28 @@ export async function findPeople() {
   return { people: people.rows, invites: invites.rows };
 }
 
+// One person for the details drawer: the same numbers as the list, when they were banned,
+// and their latest posts (removed ones included, so an admin sees why strikes were given).
+export async function findPerson(id) {
+  const [person, posts] = await Promise.all([
+    pool.query(
+      `select u.id, u.email, u.name, u.role, u.banned_at,
+              coalesce(st.strikes, 0)::int as strikes,
+              (select count(*)::int from issues i where i.reporter_id = u.id) as posts
+       from users u left join user_strikes st on st.user_id = u.id
+       where u.id = $1`,
+      [id],
+    ),
+    pool.query(
+      `select id, code, title, status, created_at from issue_summary
+       where reporter_id = $1 and merged_into is null
+       order by created_at desc limit 10`,
+      [id],
+    ),
+  ]);
+  return person.rows[0] ? { ...person.rows[0], recent: posts.rows } : null;
+}
+
 // An email that already has an account is promoted now; anyone else becomes admin on first sign-in.
 export async function inviteAdmin(email) {
   const promoted = await pool.query(
