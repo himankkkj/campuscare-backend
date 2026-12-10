@@ -17,3 +17,8 @@ export async function findCategories() {
   const { rows } = await pool.query('select id, name from categories order by name');
   return rows;
 }
+
+export async function findDepartments() {
+  const { rows } = await pool.query('select id, name from departments order by name');
+  return rows;
+}
