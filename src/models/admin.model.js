@@ -12,7 +12,7 @@ const FILTERS = {
 };
 
 export async function findQueue(filter) {
-  const [items, counts] = await Promise.all([
+  const [items, counts, stats] = await Promise.all([
     pool.query(
       `select q.id, q.code, q.title, q.created_at, q.status, q.upvotes::int, q.is_overdue, q.priority::int,
               q.report_count::int, q.is_anonymous,
@@ -36,8 +36,60 @@ export async function findQueue(filter) {
         .join(', ')}
        from admin_queue q`,
     ),
+    // Headline numbers: how old the oldest unfixed issue is, and how long fixes took lately.
+    pool.query(
+      `select (select floor(extract(epoch from now() - min(created_at)) / 86400)::int
+                 from admin_queue where status <> 'fixed')                        as oldest_open_days,
+              (select round(extract(epoch from avg(fixed_at - created_at)) / 3600)::int
+                 from issue_summary
+                where merged_into is null and fixed_at > now() - interval '30 days') as avg_fix_hours`,
+    ),
   ]);
-  return { items: items.rows, counts: counts.rows[0] };
+  return { items: items.rows, counts: counts.rows[0], stats: stats.rows[0] };
+}
+
+// Everyone with an account, plus invites not used yet. Strikes and posts are derived.
+export async function findPeople() {
+  const [people, invites] = await Promise.all([
+    pool.query(
+      `select u.id, u.email, u.name, u.role, u.banned_at is not null as banned,
+              coalesce(st.strikes, 0)::int as strikes,
+              (select count(*)::int from issues i where i.reporter_id = u.id) as posts,
+              (select max(i.created_at) from issues i where i.reporter_id = u.id) as last_post_at
+       from users u
+       left join user_strikes st on st.user_id = u.id
+       order by u.role = 'admin' desc, u.name`,
+    ),
+    pool.query(
+      `select a.email, a.invited_at from admin_invites a
+       where not exists (select 1 from users u where u.email = a.email)
+       order by a.invited_at desc`,
+    ),
+  ]);
+  return { people: people.rows, invites: invites.rows };
+}
+
+// An email that already has an account is promoted now; anyone else becomes admin on first sign-in.
+export async function inviteAdmin(email) {
+  const promoted = await pool.query(
+    `update users set role = 'admin' where email = $1 and role <> 'admin' returning id`,
+    [email],
+  );
+  if (promoted.rows.length) return 'promoted';
+  const existing = await pool.query('select 1 from users where email = $1', [email]);
+  if (existing.rows.length) return 'already';
+  const invited = await pool.query('insert into admin_invites (email) values ($1) on conflict do nothing returning 1', [email]);
+  return invited.rows.length ? 'invited' : 'already';
+}
+
+export async function revokeInvite(email) {
+  const { rows } = await pool.query('delete from admin_invites where email = $1 returning 1', [email]);
+  return rows.length > 0;
+}
+
+export async function setRole(userId, role) {
+  const { rows } = await pool.query('update users set role = $2 where id = $1 returning role', [userId, role]);
+  return rows[0];
 }
 
 export async function findIssueState(id) {

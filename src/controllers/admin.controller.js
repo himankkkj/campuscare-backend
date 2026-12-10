@@ -5,12 +5,16 @@ import {
   clearReports,
   departmentExists,
   findIssueState,
+  findPeople,
   findQueue,
   findUser,
+  inviteAdmin,
   mergeIssue,
   removeIssue,
+  revokeInvite,
   setBanned,
   setDepartment,
+  setRole,
 } from '../models/admin.model.js';
 
 const idParam = (req) => z.coerce.number().int().positive().parse(req.params.id);
@@ -34,33 +38,62 @@ export async function getQueue(req, res) {
   res.json(await findQueue(filter));
 }
 
-// Assign a department and/or move the status along. Every status change goes on the timeline.
-export async function patchIssue(req, res) {
-  const body = z
-    .object({
-      departmentId: z.number().int().positive().nullable().optional(),
-      status: z.enum(['assigned', 'in_progress', 'fixed']).optional(),
-    })
-    .refine((b) => b.departmentId !== undefined || b.status, 'Send a department or a status.')
-    .parse(req.body);
+const change = z
+  .object({
+    departmentId: z.number().int().positive().nullable().optional(),
+    status: z.enum(['assigned', 'in_progress', 'fixed']).optional(),
+  })
+  .refine((b) => b.departmentId !== undefined || b.status, 'Send a department or a status.');
 
-  const issue = await activeIssue(req, res);
-  if (!issue) return;
-  if (FINAL.includes(issue.status)) return res.status(409).json({ error: 'This issue is already closed.' });
-
-  if (body.departmentId && !(await departmentExists(body.departmentId))) {
-    return res.status(400).json({ error: "That department doesn't exist." });
-  }
+// Assign a department and/or move the status along; every status change goes on the timeline.
+// Returns { result } or { status, error } so single and bulk edits share the same rules.
+async function applyChange(issue, body, adminId) {
+  if (FINAL.includes(issue.status)) return { status: 409, error: 'This issue is already closed.' };
   const department = body.departmentId !== undefined ? body.departmentId : issue.department_id;
   // Giving an unassigned issue a department assigns it, unless a later status was chosen.
   const status = body.status ?? (body.departmentId && ['open', 'reopened'].includes(issue.status) ? 'assigned' : undefined);
   if (status && status !== 'fixed' && !department) {
-    return res.status(400).json({ error: 'Pick a department before assigning the issue.' });
+    return { status: 400, error: 'Pick a department before assigning the issue.' };
   }
-
   if (body.departmentId !== undefined) await setDepartment(issue.id, body.departmentId);
-  if (status && status !== issue.status) await addStatusChange(issue.id, status, req.user.id);
-  res.json({ id: issue.id, status: status ?? issue.status, department_id: department });
+  if (status && status !== issue.status) await addStatusChange(issue.id, status, adminId);
+  return { result: { id: issue.id, status: status ?? issue.status, department_id: department } };
+}
+
+export async function patchIssue(req, res) {
+  const body = change.parse(req.body);
+  const issue = await activeIssue(req, res);
+  if (!issue) return;
+  if (body.departmentId && !(await departmentExists(body.departmentId))) {
+    return res.status(400).json({ error: "That department doesn't exist." });
+  }
+  const { result, status, error } = await applyChange(issue, body, req.user.id);
+  if (error) return res.status(status).json({ error });
+  res.json(result);
+}
+
+// Same change for many issues. Each is checked on its own; the ones that can't change are
+// reported back instead of failing the whole batch.
+export async function postBulk(req, res) {
+  const { ids, ...body } = change
+    .and(z.object({ ids: z.array(z.number().int().positive()).min(1).max(100) }))
+    .parse(req.body);
+  if (body.departmentId && !(await departmentExists(body.departmentId))) {
+    return res.status(400).json({ error: "That department doesn't exist." });
+  }
+  const updated = [];
+  const skipped = [];
+  for (const id of new Set(ids)) {
+    const issue = await findIssueState(id);
+    if (!issue || issue.merged_into || issue.status === 'removed') {
+      skipped.push({ id, error: "This issue doesn't exist or has been removed." });
+      continue;
+    }
+    const { result, error } = await applyChange(issue, body, req.user.id);
+    if (error) skipped.push({ id, error });
+    else updated.push(result);
+  }
+  res.json({ updated, skipped });
 }
 
 export async function postMerge(req, res) {
@@ -99,6 +132,36 @@ export async function postRemove(req, res) {
   if (!issue) return;
   const { strikes, banned } = await removeIssue(issue.id, req.user.id, issue.reporter_id);
   res.json({ removed: true, reporter: { strikes, banned } });
+}
+
+export async function getPeople(req, res) {
+  res.json(await findPeople());
+}
+
+// Invite one or more admins by email. Existing accounts are promoted straight away.
+export async function postInvites(req, res) {
+  const { emails } = z
+    .object({ emails: z.array(z.email().max(254).transform((e) => e.toLowerCase())).min(1).max(20) })
+    .parse(req.body);
+  const result = { promoted: [], invited: [], already: [] };
+  for (const email of new Set(emails)) result[await inviteAdmin(email)].push(email);
+  res.status(201).json(result);
+}
+
+export async function deleteInvite(req, res) {
+  const email = z.email().parse(req.params.email.toLowerCase());
+  if (!(await revokeInvite(email))) return res.status(404).json({ error: 'That invite was already used or removed.' });
+  res.json({ revoked: true });
+}
+
+// Give or take away admin access. Nobody can change their own role, so an admin always remains.
+export async function postRole(req, res) {
+  const { role } = z.object({ role: z.enum(['student', 'admin']) }).parse(req.body);
+  const id = z.guid().parse(req.params.id);
+  if (id === req.user.id) return res.status(400).json({ error: "You can't change your own role." });
+  const user = await findUser(id);
+  if (!user) return res.status(404).json({ error: 'User not found.' });
+  res.json(await setRole(id, role));
 }
 
 export async function postBan(req, res) {
