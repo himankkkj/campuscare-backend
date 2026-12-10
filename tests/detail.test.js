@@ -76,6 +76,18 @@ describe('issue detail, comments and reports', () => {
     assert.equal((await api.request('/issues/999', { token: rahul })).status, 404);
   });
 
+  test('a banned student cannot comment', async () => {
+    await db.query('update users set banned_at = now() where id = $1', [S1]);
+    const r = await send(s1, '/issues/1/comments', { body: 'Spam spam spam' });
+    assert.equal(r.status, 403);
+    assert.match(r.body.error, /can no longer comment/);
+    await db.query('update users set banned_at = null where id = $1', [S1]);
+  });
+
+  test('flagging an issue that does not exist is a 404', async () => {
+    assert.equal((await send(s1, '/issues/999/report', { reason: 'spam' })).status, 404);
+  });
+
   test('reporting a post: once per student, needs a known reason', async () => {
     assert.equal((await send(s1, '/issues/2/report', { reason: 'nonsense' })).status, 400);
     assert.deepEqual((await send(s1, '/issues/2/report', { reason: 'spam' })).body, { reported: true, hidden: false });

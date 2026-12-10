@@ -39,6 +39,24 @@ describe('public endpoints', () => {
     assert.match(body.error, /Not found/);
   });
 
+  test('an unexpected database failure becomes a JSON 500, not a crash', async () => {
+    const { pool } = await import('../src/config/database.js');
+    const working = pool.query;
+    pool.query = () => Promise.reject(new Error('connection reset'));
+    const errorLog = console.error;
+    console.error = () => {}; // the handler logs 500s; keep test output clean
+    try {
+      const { status, body } = await api.request('/lookups/categories');
+      assert.equal(status, 500);
+      assert.equal(typeof body.error, 'string');
+      const again = await api.request('/health'); // the server is still up
+      assert.equal(again.status, 503);
+    } finally {
+      pool.query = working;
+      console.error = errorLog;
+    }
+  });
+
   test('GET /api/health reports 503 when the database is unreachable', async () => {
     const { pool } = await import('../src/config/database.js');
     const working = pool.query;
