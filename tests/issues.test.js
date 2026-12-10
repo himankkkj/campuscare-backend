@@ -54,28 +54,6 @@ describe('/api/issues', () => {
     assert.equal(adminView.author, 'Asha');
   });
 
-  test('each issue carries its newest comment, keeping an anonymous reporter anonymous', async () => {
-    await db.query(
-      `insert into comments (issue_id, user_id, body, created_at) values
-        (1, $1, 'Same here', now() - interval '30 minutes'),
-        (1, $2, 'Electrician is on the way', now() - interval '5 minutes'),
-        (2, $3, 'Still dripping', now())`,
-      [RAHUL, ADMIN, ASHA],
-    );
-    const feed = (await api.request('/issues?sort=new', { token: rahul })).body;
-    const byTitle = (t) => feed.find((i) => i.title === t).latest_comment;
-    assert.deepEqual(
-      { ...byTitle('Loose wire'), created_at: undefined },
-      { body: 'Electrician is on the way', created_at: undefined, is_admin: true, is_reporter: false, author: 'Admin' },
-    );
-    assert.equal(byTitle('Tap leak').author, null); // Asha reported it anonymously
-    assert.equal(byTitle('Tap leak').is_reporter, true);
-    assert.equal(byTitle('Door stuck'), null); // no comments
-    const adminFeed = (await api.request('/issues?sort=new', { token: admin })).body;
-    assert.equal(adminFeed.find((i) => i.title === 'Tap leak').latest_comment.author, 'Asha');
-    await db.query('delete from comments');
-  });
-
   test('each issue says whether it is mine and whether I voted', async () => {
     const byTitle = Object.fromEntries((await api.request('/issues', { token: asha })).body.map((i) => [i.title, i]));
     assert.equal(byTitle['Loose wire'].mine, true);

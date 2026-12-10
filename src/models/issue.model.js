@@ -21,26 +21,13 @@ export async function findFeed({ userId, isAdmin, sort, buildingId, categoryId, 
             s.reporter_id = $1 as mine,
             exists (select 1 from upvotes v where v.issue_id = s.id and v.user_id = $1) as voted,
             (select count(*)::int from comments cm where cm.issue_id = s.id) as comments,
-            (select p.path from issue_photos p where p.issue_id = s.id and p.kind = 'report' order by p.id limit 1) as photo_path,
-            lc.latest_comment
+            (select p.path from issue_photos p where p.issue_id = s.id and p.kind = 'report' order by p.id limit 1) as photo_path
      from issue_summary s
      join categories c on c.id = s.category_id
      join spots sp on sp.id = s.spot_id
      join buildings b on b.id = sp.building_id
      join users u on u.id = s.reporter_id
      left join departments d on d.id = s.department_id
-     -- The newest comment, previewed under the post. An anonymous reporter stays anonymous.
-     left join lateral (
-       select json_build_object(
-                'body', left(cm.body, 200), 'created_at', cm.created_at,
-                'is_admin', cu.role = 'admin', 'is_reporter', cm.user_id = s.reporter_id,
-                'author', case when s.is_anonymous and cm.user_id = s.reporter_id and not $2 then null else cu.name end
-              ) as latest_comment
-       from comments cm join users cu on cu.id = cm.user_id
-       where cm.issue_id = s.id
-       order by cm.created_at desc, cm.id desc
-       limit 1
-     ) lc on true
      where s.merged_into is null and s.status <> 'removed'
        and ($2 or s.report_count < ${HIDE_AFTER_REPORTS})
        and ($3::int is null or b.id = $3)
