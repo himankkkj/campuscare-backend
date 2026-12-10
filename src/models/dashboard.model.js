@@ -61,11 +61,11 @@ export async function findDashboard() {
        group by 1, 2, 3, 4, 5
        order by 1`,
     ),
-    // Fixes per day for the last year, by the campus calendar (India time).
+    // Fixes per day for the last 60 days (the feed's streak card), by the campus calendar (India time).
     pool.query(
       `select to_char((sc.changed_at at time zone 'Asia/Kolkata')::date, 'YYYY-MM-DD') as date, count(*)::int as count
        from status_changes sc
-       where sc.status = 'fixed' and sc.changed_at > now() - interval '372 days'
+       where sc.status = 'fixed' and sc.changed_at > now() - interval '62 days'
        group by 1 order by 1`,
     ),
   ]);

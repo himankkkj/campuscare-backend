@@ -82,7 +82,7 @@ describe('GET /api/dashboard (public)', () => {
     for (const r of months) assert.deepEqual(Object.keys(r).sort(), ['building', 'category', 'count', 'department', 'measure', 'month']);
   });
 
-  test('fixes per day for the last year, as calendar dates', async () => {
+  test('fixes per day for the last 60 days, as calendar dates', async () => {
     const { days } = (await api.request('/dashboard')).body;
     assert.equal(days.reduce((n, d) => n + d.count, 0), 3);
     for (const d of days) assert.match(d.date, /^\d{4}-\d{2}-\d{2}$/);
