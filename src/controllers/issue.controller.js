@@ -1,6 +1,16 @@
 import { z } from 'zod';
 import { env } from '../config/env.js';
-import { countOpen, findFeed, issueIsVisible, toggleUpvote } from '../models/issue.model.js';
+import {
+  countOpen,
+  countRecentReports,
+  createIssue,
+  findFeed,
+  findSimilar,
+  issueIsVisible,
+  toggleUpvote,
+} from '../models/issue.model.js';
+
+export const DAILY_REPORT_LIMIT = 5;
 
 const feedQuery = z.object({
   sort: z.enum(['hot', 'new', 'top', 'overdue']).default('hot'),
@@ -8,6 +18,19 @@ const feedQuery = z.object({
   category: z.coerce.number().int().positive().optional(),
   mine: z.stringbool().default(false),
   limit: z.coerce.number().int().min(1).max(100).default(50),
+});
+
+const optionalText = (max) =>
+  z.string().trim().max(max).optional().transform((v) => (v ? v : undefined));
+
+const newIssue = z.object({
+  title: z.string().trim().min(3, 'Give the issue a short title (at least 3 characters).').max(120),
+  description: optionalText(2000),
+  landmark: optionalText(120),
+  categoryId: z.number().int().positive(),
+  spotId: z.number().int().positive(),
+  isAnonymous: z.boolean().default(false),
+  photoPath: z.string().max(200).optional(),
 });
 
 const photoUrl = (path) => (path ? `${env.SUPABASE_URL}/storage/v1/object/public/issue-photos/${path}` : null);
@@ -28,6 +51,40 @@ export async function getFeed(req, res) {
 
 export async function getCounts(req, res) {
   res.json(await countOpen());
+}
+
+export async function getSimilar(req, res) {
+  const { spot, category } = z
+    .object({ spot: z.coerce.number().int().positive(), category: z.coerce.number().int().positive() })
+    .parse(req.query);
+  res.json(await findSimilar({ userId: req.user.id, spotId: spot, categoryId: category }));
+}
+
+export async function postIssue(req, res) {
+  if (req.user.banned_at) {
+    return res.status(403).json({ error: 'Your account can no longer post issues. Contact an admin if you think this is a mistake.' });
+  }
+  const body = newIssue.parse(req.body);
+
+  // Photos must be uploaded into the reporter's own folder (storage rules enforce the same).
+  if (body.photoPath && !new RegExp(`^${req.user.id}/[a-z0-9-]+\\.(webp|jpe?g|png)$`).test(body.photoPath)) {
+    return res.status(400).json({ error: 'That photo upload is not valid. Remove it and add the photo again.' });
+  }
+  if ((await countRecentReports(req.user.id)) >= DAILY_REPORT_LIMIT) {
+    return res.status(429).json({
+      error: `You've posted ${DAILY_REPORT_LIMIT} issues in the last 24 hours, which is the daily limit. Upvote existing issues, or post again tomorrow.`,
+    });
+  }
+
+  try {
+    const created = await createIssue({ ...body, reporterId: req.user.id });
+    res.status(201).json(created);
+  } catch (err) {
+    if (err.code === '23503') {
+      return res.status(400).json({ error: "That building spot or category doesn't exist. Pick it again from the list." });
+    }
+    throw err;
+  }
 }
 
 export async function postUpvote(req, res) {

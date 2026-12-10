@@ -56,6 +56,47 @@ export async function countOpen() {
   return out;
 }
 
+// Creates the issue and (optionally) its photo row in one atomic statement.
+export async function createIssue({ title, description, categoryId, spotId, landmark, reporterId, isAnonymous, photoPath }) {
+  const { rows } = await pool.query(
+    `with new_issue as (
+       insert into issues (title, description, category_id, spot_id, landmark, reporter_id, is_anonymous)
+       values ($1, $2, $3, $4, $5, $6, $7)
+       returning id
+     ), photo as (
+       insert into issue_photos (issue_id, path, kind)
+       select id, $8, 'report' from new_issue where $8::text is not null
+     )
+     select id, 'CC-' || lpad(id::text, 4, '0') as code from new_issue`,
+    [title, description ?? null, categoryId, spotId, landmark ?? null, reporterId, isAnonymous, photoPath ?? null],
+  );
+  return rows[0];
+}
+
+export async function countRecentReports(userId) {
+  const { rows } = await pool.query(
+    `select count(*)::int as n from issues where reporter_id = $1 and created_at > now() - interval '24 hours'`,
+    [userId],
+  );
+  return rows[0].n;
+}
+
+// Open issues at the same spot and category: shown before posting, to upvote instead of duplicating.
+export async function findSimilar({ userId, spotId, categoryId }) {
+  const { rows } = await pool.query(
+    `select s.id, s.code, s.title, s.created_at, s.upvotes::int, s.status,
+            exists (select 1 from upvotes v where v.issue_id = s.id and v.user_id = $1) as voted,
+            s.reporter_id = $1 as mine
+     from issue_summary s
+     where s.spot_id = $2 and s.category_id = $3 and s.merged_into is null
+       and s.status not in ('fixed', 'closed', 'removed')
+     order by s.upvotes desc, s.created_at desc
+     limit 3`,
+    [userId, spotId, categoryId],
+  );
+  return rows;
+}
+
 export async function issueIsVisible(issueId) {
   const { rows } = await pool.query(
     `select 1 from issue_summary where id = $1 and merged_into is null and status <> 'removed'`,
