@@ -63,14 +63,29 @@ describe('GET /api/dashboard (public)', () => {
     assert.equal(departments.length, 6); // every department is listed, even with nothing to show
   });
 
-  test('eight weeks of reported vs fixed, oldest first; buildings ranked by open issues', async () => {
-    const { weeks, buildings } = (await api.request('/dashboard')).body;
-    assert.equal(weeks.length, 8);
-    assert.ok(new Date(weeks[0].week) < new Date(weeks[7].week));
+  test('26 weeks of reported vs fixed, oldest first', async () => {
+    const { weeks } = (await api.request('/dashboard')).body;
+    assert.equal(weeks.length, 26);
+    assert.ok(new Date(weeks[0].week) < new Date(weeks[25].week));
     assert.equal(weeks.reduce((n, w) => n + w.fixed, 0), 3);
-    assert.equal(weeks.reduce((n, w) => n + w.reported, 0), 6); // every live issue is within 8 weeks; removed and merged ones are not counted
-    assert.deepEqual(buildings.map((b) => b.open), [...buildings.map((b) => b.open)].sort((a, b) => b - a));
-    assert.equal(buildings.reduce((n, b) => n + b.open, 0), 3);
+    assert.equal(weeks.reduce((n, w) => n + w.reported, 0), 6); // removed and merged issues are not counted
+  });
+
+  test('six months split by category, building and department, for reported and for fixed', async () => {
+    const { months } = (await api.request('/dashboard')).body;
+    const sum = (measure, where = () => true) => months.filter((r) => r.measure === measure && where(r)).reduce((n, r) => n + r.count, 0);
+    assert.equal(sum('reported'), 6);
+    assert.equal(sum('fixed'), 3);
+    assert.equal(sum('reported', (r) => r.department === 'Unassigned'), 1);
+    assert.equal(sum('fixed', (r) => r.department === 'Plumbing' && r.category === 'Water & Plumbing'), 3);
+    assert.equal(sum('reported', (r) => r.building === 'Main Building'), 5);
+    for (const r of months) assert.deepEqual(Object.keys(r).sort(), ['building', 'category', 'count', 'department', 'measure', 'month']);
+  });
+
+  test('fixes per day for the last year, as calendar dates', async () => {
+    const { days } = (await api.request('/dashboard')).body;
+    assert.equal(days.reduce((n, d) => n + d.count, 0), 3);
+    for (const d of days) assert.match(d.date, /^\d{4}-\d{2}-\d{2}$/);
   });
 
   test('nothing personal: no titles, names or emails anywhere in the response', async () => {

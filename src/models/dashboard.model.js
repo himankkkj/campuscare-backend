@@ -9,7 +9,7 @@ const FIX_HOURS = 'extract(epoch from s.fixed_at - s.created_at) / 3600';
 const RECENT_FIX = "s.fixed_at > now() - interval '90 days'";
 
 export async function findDashboard() {
-  const [totals, departments, weeks, buildings] = await Promise.all([
+  const [totals, departments, weeks, months, days] = await Promise.all([
     pool.query(
       `select count(*) filter (where ${OPEN})::int as open,
               count(*) filter (where s.is_overdue)::int as overdue,
@@ -30,26 +30,44 @@ export async function findDashboard() {
        group by d.id, d.name
        order by d.name`,
     ),
-    // The last 8 weeks, Monday to Sunday: issues reported vs fixes made.
+    // The last 26 weeks, Monday to Sunday: issues reported vs fixes made (the page shows 4, 12 or 26).
     pool.query(
       `select w.start as week,
               (select count(*)::int from issue_summary s
                 where ${LIVE} and s.created_at >= w.start and s.created_at < w.start + interval '7 days') as reported,
               (select count(*)::int from status_changes sc
                 where sc.status = 'fixed' and sc.changed_at >= w.start and sc.changed_at < w.start + interval '7 days') as fixed
-       from generate_series(date_trunc('week', now()) - interval '7 weeks', date_trunc('week', now()), interval '1 week') as w(start)
+       from generate_series(date_trunc('week', now()) - interval '25 weeks', date_trunc('week', now()), interval '1 week') as w(start)
        order by w.start`,
     ),
+    // The last 6 months, split three ways; the page sums these by the chosen slice.
+    // Reported = issues created that month; fixed = fixes made that month.
     pool.query(
-      `select b.id, b.name, count(*)::int as open
-       from issue_summary s
-       join spots sp on sp.id = s.spot_id
+      `with events as (
+         select date_trunc('month', s.created_at) as month, 'reported' as measure, s.category_id, s.spot_id, s.department_id
+         from issue_summary s where ${LIVE}
+         union all
+         select date_trunc('month', sc.changed_at), 'fixed', s.category_id, s.spot_id, s.department_id
+         from status_changes sc join issue_summary s on s.id = sc.issue_id
+         where sc.status = 'fixed' and ${LIVE}
+       )
+       select e.month, e.measure, c.name as category, b.name as building, coalesce(d.name, 'Unassigned') as department, count(*)::int as count
+       from events e
+       join categories c on c.id = e.category_id
+       join spots sp on sp.id = e.spot_id
        join buildings b on b.id = sp.building_id
-       where ${LIVE} and ${OPEN}
-       group by b.id, b.name
-       order by open desc, b.name
-       limit 5`,
+       left join departments d on d.id = e.department_id
+       where e.month >= date_trunc('month', now()) - interval '5 months'
+       group by 1, 2, 3, 4, 5
+       order by 1`,
+    ),
+    // Fixes per day for the last year, by the campus calendar (India time).
+    pool.query(
+      `select to_char((sc.changed_at at time zone 'Asia/Kolkata')::date, 'YYYY-MM-DD') as date, count(*)::int as count
+       from status_changes sc
+       where sc.status = 'fixed' and sc.changed_at > now() - interval '372 days'
+       group by 1 order by 1`,
     ),
   ]);
-  return { totals: totals.rows[0], departments: departments.rows, weeks: weeks.rows, buildings: buildings.rows };
+  return { totals: totals.rows[0], departments: departments.rows, weeks: weeks.rows, months: months.rows, days: days.rows };
 }
