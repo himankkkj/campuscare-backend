@@ -1,5 +1,8 @@
 import { pool } from '../config/database.js';
 
+// A post flagged by this many students is hidden from students until an admin reviews it.
+export const HIDE_AFTER_REPORTS = 3;
+
 // Feed ordering. "hot" = votes decayed by age, so fresh popular issues rise (Reddit-style).
 const ORDER = {
   hot: `(s.upvotes + 1) / power(extract(epoch from now() - s.created_at) / 3600 + 2, 1.5) desc`,
@@ -26,6 +29,7 @@ export async function findFeed({ userId, isAdmin, sort, buildingId, categoryId, 
      join users u on u.id = s.reporter_id
      left join departments d on d.id = s.department_id
      where s.merged_into is null and s.status <> 'removed'
+       and ($2 or s.report_count < ${HIDE_AFTER_REPORTS})
        and ($3::int is null or b.id = $3)
        and ($4::int is null or c.id = $4)
        and (not $5 or s.reporter_id = $1)
@@ -95,6 +99,76 @@ export async function findSimilar({ userId, spotId, categoryId }) {
     [userId, spotId, categoryId],
   );
   return rows;
+}
+
+// One issue with everything the detail page shows. Null when missing or hidden from this viewer.
+export async function findIssue({ id, userId, isAdmin }) {
+  const { rows } = await pool.query(
+    `select s.id, s.code, s.title, s.description, s.landmark, s.created_at, s.status, s.upvotes::int, s.is_overdue,
+            s.is_anonymous, s.report_count::int, s.fixed_at,
+            c.id as category_id, c.name as category, b.id as building_id, b.name as building, sp.floor, sp.name as spot,
+            d.name as department,
+            case when s.is_anonymous and not $3 then null else u.name end as author,
+            s.reporter_id = $2 as mine,
+            exists (select 1 from upvotes v where v.issue_id = s.id and v.user_id = $2) as voted,
+            exists (select 1 from reports r where r.issue_id = s.id and r.user_id = $2) as reported_by_me
+     from issue_summary s
+     join categories c on c.id = s.category_id
+     join spots sp on sp.id = s.spot_id
+     join buildings b on b.id = sp.building_id
+     join users u on u.id = s.reporter_id
+     left join departments d on d.id = s.department_id
+     where s.id = $1 and s.merged_into is null and s.status <> 'removed'
+       and ($3 or s.report_count < ${HIDE_AFTER_REPORTS})`,
+    [id, userId, isAdmin],
+  );
+  if (!rows[0]) return null;
+  const { report_count, ...issue } = rows[0];
+
+  const [photos, timeline, comments] = await Promise.all([
+    pool.query('select path, kind from issue_photos where issue_id = $1 order by id', [id]),
+    pool.query(
+      `select sc.status, sc.changed_at,
+              case when sc.changed_by is null then 'CampusCare' when u.role = 'admin' then 'Admin' else 'Reporter' end as by
+       from status_changes sc left join users u on u.id = sc.changed_by
+       where sc.issue_id = $1 order by sc.changed_at, sc.id`,
+      [id],
+    ),
+    pool.query(
+      `select cm.id, cm.body, cm.created_at, cm.user_id = $2 as mine, u.role = 'admin' as is_admin,
+              cm.user_id = i.reporter_id as is_reporter,
+              case when i.is_anonymous and cm.user_id = i.reporter_id and not $3 then null else u.name end as author
+       from comments cm join users u on u.id = cm.user_id join issues i on i.id = cm.issue_id
+       where cm.issue_id = $1 order by cm.created_at, cm.id`,
+      [id, userId, isAdmin],
+    ),
+  ]);
+  return {
+    ...issue,
+    ...(isAdmin && { report_count }),
+    photos: photos.rows,
+    timeline: timeline.rows,
+    comments: comments.rows,
+  };
+}
+
+export async function addComment({ issueId, userId, body }) {
+  const { rows } = await pool.query(
+    `insert into comments (issue_id, user_id, body) values ($1, $2, $3)
+     returning id, body, created_at, true as mine`,
+    [issueId, userId, body],
+  );
+  return rows[0];
+}
+
+// One report per student per post; reporting again is a no-op. Returns the new total.
+export async function addReport({ issueId, userId, reason }) {
+  await pool.query(
+    'insert into reports (user_id, issue_id, reason) values ($1, $2, $3) on conflict do nothing',
+    [userId, issueId, reason],
+  );
+  const { rows } = await pool.query('select count(*)::int as n from reports where issue_id = $1', [issueId]);
+  return rows[0].n;
 }
 
 export async function issueIsVisible(issueId) {

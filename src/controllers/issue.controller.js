@@ -2,9 +2,13 @@ import { z } from 'zod';
 import { env } from '../config/env.js';
 import {
   countOpen,
+  addComment,
+  addReport,
   countRecentReports,
   createIssue,
   findFeed,
+  findIssue,
+  HIDE_AFTER_REPORTS,
   findSimilar,
   issueIsVisible,
   toggleUpvote,
@@ -85,6 +89,36 @@ export async function postIssue(req, res) {
     }
     throw err;
   }
+}
+
+const issueId = (req) => z.coerce.number().int().positive().parse(req.params.id);
+
+export async function getIssue(req, res) {
+  const issue = await findIssue({ id: issueId(req), userId: req.user.id, isAdmin: req.user.role === 'admin' });
+  if (!issue) return res.status(404).json({ error: "This issue doesn't exist or has been removed." });
+  const { photos, ...rest } = issue;
+  res.json({ ...rest, photos: photos.map((p) => ({ kind: p.kind, url: photoUrl(p.path) })) });
+}
+
+export async function postComment(req, res) {
+  if (req.user.banned_at) {
+    return res.status(403).json({ error: 'Your account can no longer comment. Contact an admin if you think this is a mistake.' });
+  }
+  const { body } = z
+    .object({ body: z.string().trim().min(1, 'Write a comment first.').max(1000, 'Keep comments under 1000 characters.') })
+    .parse(req.body);
+  const id = issueId(req);
+  if (!(await issueIsVisible(id))) return res.status(404).json({ error: "This issue doesn't exist or has been removed." });
+  const comment = await addComment({ issueId: id, userId: req.user.id, body });
+  res.status(201).json({ ...comment, author: req.user.name, is_admin: req.user.role === 'admin' });
+}
+
+export async function postReport(req, res) {
+  const { reason } = z.object({ reason: z.enum(['spam', 'offensive', 'off_topic', 'duplicate']) }).parse(req.body);
+  const id = issueId(req);
+  if (!(await issueIsVisible(id))) return res.status(404).json({ error: "This issue doesn't exist or has been removed." });
+  const reports = await addReport({ issueId: id, userId: req.user.id, reason });
+  res.status(201).json({ reported: true, hidden: reports >= HIDE_AFTER_REPORTS });
 }
 
 export async function postUpvote(req, res) {
