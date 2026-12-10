@@ -72,6 +72,31 @@ describe('issue detail, comments and reports', () => {
     assert.equal((await send(rahul, '/issues/999/comments', { body: 'hello' })).status, 404);
   });
 
+  test('replies are one level deep: a reply to a reply joins the same top-level comment', async () => {
+    const top = (await send(rahul, '/issues/2/comments', { body: 'When will this be fixed?' })).body;
+    assert.equal(top.parent_id, null);
+    const reply = await send(admin, '/issues/2/comments', { body: 'Electrician is booked for tomorrow.', parentId: top.id });
+    assert.equal(reply.status, 201);
+    assert.equal(reply.body.parent_id, top.id);
+    assert.equal(reply.body.is_reporter, false);
+    const nested = await send(rahul, '/issues/2/comments', { body: 'Thanks!', parentId: reply.body.id });
+    assert.equal(nested.body.parent_id, top.id); // flattened, not three deep
+    assert.equal(nested.body.is_reporter, true); // Rahul reported issue 2
+
+    const { comments } = (await api.request('/issues/2', { token: s1 })).body;
+    assert.deepEqual(
+      comments.map((c) => [c.body, c.parent_id]),
+      [['When will this be fixed?', null], ['Electrician is booked for tomorrow.', top.id], ['Thanks!', top.id]],
+    );
+  });
+
+  test('a reply must answer a comment on the same issue', async () => {
+    const onOne = (await send(rahul, '/issues/1/comments', { body: 'On issue one' })).body;
+    const r = await send(rahul, '/issues/2/comments', { body: 'Wrong thread', parentId: onOne.id });
+    assert.equal(r.status, 400);
+    assert.equal((await send(rahul, '/issues/2/comments', { body: 'Ghost', parentId: 99999 })).status, 400);
+  });
+
   test('a missing issue is a 404', async () => {
     assert.equal((await api.request('/issues/999', { token: rahul })).status, 404);
   });

@@ -135,7 +135,7 @@ export async function findIssue({ id, userId, isAdmin }) {
       [id],
     ),
     pool.query(
-      `select cm.id, cm.body, cm.created_at, cm.user_id = $2 as mine, u.role = 'admin' as is_admin,
+      `select cm.id, cm.parent_id, cm.body, cm.created_at, cm.user_id = $2 as mine, u.role = 'admin' as is_admin,
               cm.user_id = i.reporter_id as is_reporter,
               case when i.is_anonymous and cm.user_id = i.reporter_id and not $3 then null else u.name end as author
        from comments cm join users u on u.id = cm.user_id join issues i on i.id = cm.issue_id
@@ -152,13 +152,20 @@ export async function findIssue({ id, userId, isAdmin }) {
   };
 }
 
-export async function addComment({ issueId, userId, body }) {
+export async function addComment({ issueId, userId, body, parentId = null }) {
   const { rows } = await pool.query(
-    `insert into comments (issue_id, user_id, body) values ($1, $2, $3)
-     returning id, body, created_at, true as mine`,
-    [issueId, userId, body],
+    `insert into comments (issue_id, user_id, body, parent_id) values ($1, $2, $3, $4)
+     returning id, parent_id, body, created_at, true as mine,
+               user_id = (select reporter_id from issues where id = $1) as is_reporter`,
+    [issueId, userId, body, parentId],
   );
   return rows[0];
+}
+
+// Where a comment sits: its issue, and its own parent (null for a top-level comment).
+export async function findComment(id) {
+  const { rows } = await pool.query('select issue_id, parent_id from comments where id = $1', [id]);
+  return rows[0] ?? null;
 }
 
 // One report per student per post; reporting again is a no-op. Returns the new total.
