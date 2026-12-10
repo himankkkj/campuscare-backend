@@ -7,7 +7,6 @@ import {
   countRecentReports,
   createIssue,
   findFeed,
-  findComment,
   findIssue,
   findIssueStatus,
   HIDE_AFTER_REPORTS,
@@ -107,23 +106,12 @@ export async function postComment(req, res) {
   if (req.user.banned_at) {
     return res.status(403).json({ error: 'Your account can no longer comment. Contact an admin if you think this is a mistake.' });
   }
-  const { body, parentId } = z
-    .object({
-      body: z.string().trim().min(1, 'Write a comment first.').max(1000, 'Keep comments under 1000 characters.'),
-      parentId: z.number().int().positive().optional(), // replying to this comment
-    })
+  const { body } = z
+    .object({ body: z.string().trim().min(1, 'Write a comment first.').max(1000, 'Keep comments under 1000 characters.') })
     .parse(req.body);
   const id = issueId(req);
   if (!(await issueIsVisible(id))) return res.status(404).json({ error: "This issue doesn't exist or has been removed." });
-
-  // Replies are one level deep: a reply to a reply joins the same top-level comment.
-  let parent = null;
-  if (parentId) {
-    const target = await findComment(parentId);
-    if (!target || target.issue_id !== id) return res.status(400).json({ error: 'That comment is not on this issue.' });
-    parent = target.parent_id ?? parentId;
-  }
-  const comment = await addComment({ issueId: id, userId: req.user.id, body, parentId: parent });
+  const comment = await addComment({ issueId: id, userId: req.user.id, body });
   res.status(201).json({ ...comment, author: req.user.name, is_admin: req.user.role === 'admin' });
 }
 
