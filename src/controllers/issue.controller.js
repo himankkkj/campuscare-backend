@@ -40,6 +40,8 @@ const newIssue = z.object({
 });
 
 const photoUrl = (path) => (path ? `${env.SUPABASE_URL}/storage/v1/object/public/issue-photos/${path}` : null);
+// The small copy the feed shows, uploaded next to each WebP photo (see frontend photo.js).
+const thumbUrl = (path) => (path ? photoUrl(path.replace(/\.webp$/, '-thumb.webp')) : null);
 
 export async function getFeed(req, res) {
   const q = feedQuery.parse(req.query);
@@ -52,7 +54,7 @@ export async function getFeed(req, res) {
     mine: q.mine,
     limit: q.limit,
   });
-  res.json(rows.map(({ photo_path, ...issue }) => ({ ...issue, photo_url: photoUrl(photo_path) })));
+  res.json(rows.map(({ photo_path, ...issue }) => ({ ...issue, photo_url: photoUrl(photo_path), photo_thumb_url: thumbUrl(photo_path) })));
 }
 
 export async function getCounts(req, res) {

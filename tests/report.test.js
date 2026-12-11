@@ -39,6 +39,14 @@ describe('reporting an issue', () => {
     assert.deepEqual(rows, [{ path: `${RAHUL}/9f0c2a1e-1111-4a2b-9c3d-123456789abc.webp`, kind: 'report' }]);
   });
 
+  test('the feed gets the full photo and the small copy next to it', async () => {
+    const r = await post(rahul, { ...valid, photoPath: `${RAHUL}/aaaaaaaa-2222-4a2b-9c3d-123456789abc.webp` });
+    const feed = await api.request('/issues?sort=new', { token: rahul });
+    const it = feed.body.find((i) => i.id === r.body.id);
+    assert.equal(it.photo_url, `${keys.url}/storage/v1/object/public/issue-photos/${RAHUL}/aaaaaaaa-2222-4a2b-9c3d-123456789abc.webp`);
+    assert.equal(it.photo_thumb_url, `${keys.url}/storage/v1/object/public/issue-photos/${RAHUL}/aaaaaaaa-2222-4a2b-9c3d-123456789abc-thumb.webp`);
+  });
+
   test('rejects a photo from someone else’s folder', async () => {
     const r = await post(rahul, { ...valid, photoPath: `${ASHA}/stolen.webp` });
     assert.equal(r.status, 400);
