@@ -15,7 +15,7 @@ export async function findPlaces() {
       from buildings b
       order by b.archived, b.name`),
     pool.query(`
-      select c.id, c.name, c.severity, c.department_id, d.name as department, c.archived,
+      select c.id, c.name, c.severity, c.color, c.department_id, d.name as department, c.archived,
              (select count(*)::int from issues i where i.category_id = c.id) as issues
       from categories c join departments d on d.id = c.department_id
       order by c.archived, c.name`),
@@ -44,16 +44,16 @@ export const updateSpot = (id, { floor, name, archived }) =>
     [id, floor ?? null, name ?? null, archived ?? null],
   );
 
-export const addCategory = ({ name, severity, departmentId }) =>
+export const addCategory = ({ name, severity, departmentId, color }) =>
   one(
-    'insert into categories (name, severity, department_id) values ($1, $2, $3) returning id, name, severity, department_id, archived',
-    [name, severity, departmentId],
+    'insert into categories (name, severity, department_id, color) values ($1, $2, $3, $4) returning id, name, severity, color, department_id, archived',
+    [name, severity, departmentId, color ?? null],
   );
 
-export const updateCategory = (id, { name, severity, departmentId, archived }) =>
+export const updateCategory = (id, { name, severity, departmentId, archived, color }) =>
   one(
     `update categories set name = coalesce($2, name), severity = coalesce($3, severity),
-            department_id = coalesce($4, department_id), archived = coalesce($5, archived)
-     where id = $1 returning id, name, severity, department_id, archived`,
-    [id, name ?? null, severity ?? null, departmentId ?? null, archived ?? null],
+            department_id = coalesce($4, department_id), archived = coalesce($5, archived), color = coalesce($6, color)
+     where id = $1 returning id, name, severity, color, department_id, archived`,
+    [id, name ?? null, severity ?? null, departmentId ?? null, archived ?? null, color ?? null],
   );

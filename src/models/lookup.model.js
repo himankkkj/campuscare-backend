@@ -16,7 +16,7 @@ export async function findBuildingsWithSpots() {
 }
 
 export async function findCategories() {
-  const { rows } = await pool.query('select id, name from categories where not archived order by name');
+  const { rows } = await pool.query('select id, name, color from categories where not archived order by name');
   return rows;
 }
 

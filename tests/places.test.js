@@ -92,7 +92,9 @@ describe('/api/admin places and categories', () => {
     const cseSpot = (await db.query('select id from spots where building_id = 2 limit 1')).rows[0].id;
     assert.equal((await report(cseSpot, 1)).status, 400);
 
-    const cat = await call('POST', '/admin/categories', { name: 'Pests', severity: 3, departmentId: 3 });
+    const cat = await call('POST', '/admin/categories', { name: 'Pests', severity: 3, departmentId: 3, color: 'lime' });
+    assert.equal((await api.request('/lookups/categories')).body.find((c) => c.name === 'Pests').color, 'lime'); // the dot students see
+    assert.equal((await call('PATCH', `/admin/categories/${cat.body.id}`, { color: 'purple-ish' })).status, 400); // only the palette
     assert.equal(cat.status, 201);
     assert.equal((await api.request('/lookups/categories')).body.some((c) => c.name === 'Pests'), true);
     await call('PATCH', `/admin/categories/${cat.body.id}`, { archived: true });
@@ -105,7 +107,7 @@ describe('/api/admin places and categories', () => {
     await call('PATCH', '/admin/spots/2', { archived: false });
     await call('PATCH', '/admin/buildings/2', { archived: false });
     const back = await call('PATCH', `/admin/categories/${cat.body.id}`, { archived: false, severity: 4, departmentId: 1, name: 'Pests & insects' });
-    assert.deepEqual(back.body, { id: cat.body.id, name: 'Pests & insects', severity: 4, department_id: 1, archived: false });
+    assert.deepEqual(back.body, { id: cat.body.id, name: 'Pests & insects', severity: 4, color: 'lime', department_id: 1, archived: false });
     assert.equal((await report(2, cat.body.id)).status, 201);
   });
 

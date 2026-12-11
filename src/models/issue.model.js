@@ -15,7 +15,7 @@ const ORDER = {
 export async function findFeed({ userId, isAdmin, sort, buildingId, categoryId, mine, limit }) {
   const { rows } = await pool.query(
     `select s.id, s.code, s.title, s.description, s.created_at, s.status, s.upvotes::int, s.is_overdue, s.is_anonymous,
-            c.id as category_id, c.name as category, b.id as building_id, b.name as building, sp.floor, sp.name as spot,
+            c.id as category_id, c.name as category, c.color as category_color, b.id as building_id, b.name as building, sp.floor, sp.name as spot,
             d.name as department,
             case when s.is_anonymous and not $2 then null else u.name end as author,
             s.reporter_id = $1 as mine,
@@ -110,7 +110,7 @@ export async function findIssue({ id, userId, isAdmin }) {
   const { rows } = await pool.query(
     `select s.id, s.code, s.title, s.description, s.landmark, s.created_at, s.status, s.upvotes::int, s.is_overdue,
             s.is_anonymous, s.report_count::int, s.fixed_at,
-            c.id as category_id, c.name as category, b.id as building_id, b.name as building, sp.floor, sp.name as spot,
+            c.id as category_id, c.name as category, c.color as category_color, b.id as building_id, b.name as building, sp.floor, sp.name as spot,
             d.name as department,
             case when s.is_anonymous and not $3 then null else u.name end as author,
             s.reporter_id = $2 as mine,

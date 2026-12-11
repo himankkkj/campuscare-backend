@@ -9,6 +9,7 @@ const floor = z.number().int().min(-2).max(30);
 const severity = z.number().int().min(0).max(10);
 const archived = z.boolean();
 const departmentId = z.number().int().positive();
+const color = z.enum(['amber', 'sky', 'emerald', 'violet', 'rose', 'orange', 'teal', 'lime', 'pink', 'indigo']);
 
 // Sends the row, or turns database refusals into messages an admin can act on.
 async function save(res, what, label, run, status = 200) {
@@ -48,13 +49,13 @@ export async function patchSpot(req, res) {
 }
 
 export async function postCategory(req, res) {
-  const body = z.object({ name, severity, departmentId }).parse(req.body);
+  const body = z.object({ name, severity, departmentId, color: color.optional() }).parse(req.body);
   await save(res, 'category', body.name, () => addCategory(body), 201);
 }
 
 export async function patchCategory(req, res) {
   const body = z
-    .object({ name: name.optional(), severity: severity.optional(), departmentId: departmentId.optional(), archived: archived.optional() })
+    .object({ name: name.optional(), severity: severity.optional(), departmentId: departmentId.optional(), archived: archived.optional(), color: color.optional() })
     .parse(req.body);
   await save(res, 'category', body.name, () => updateCategory(idParam(req), body));
 }
