@@ -6,6 +6,9 @@
   "scripts": {
     "dev": "node --watch --env-file-if-exists=.env server.js",
     "start": "node --env-file-if-exists=.env server.js",
+    "backup": "node --env-file-if-exists=.env scripts/backup.js",
+    "restore": "node --env-file-if-exists=.env scripts/backup.js restore",
+    "migrate": "node --env-file-if-exists=.env scripts/migrate.js",
     "test": "node --test \"tests/**/*.test.js\"",
     "test:coverage": "node --test --experimental-test-coverage --test-coverage-exclude=\"tests/**\" \"tests/**/*.test.js\"",
     "test:system": "node --test tests/system.test.js"

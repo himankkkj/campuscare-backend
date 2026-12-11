@@ -5,8 +5,8 @@ import fs from 'node:fs';
 import http from 'node:http';
 import { PGlite } from '@electric-sql/pglite';
 import { SignJWT, exportJWK, generateKeyPair } from 'jose';
+import { migrate } from '../scripts/migrate.js';
 
-const MIGRATIONS = new URL('../supabase/migrations/', import.meta.url);
 const SEED = new URL('../supabase/seed.sql', import.meta.url);
 
 // Minimal stand-ins for what Supabase provides: auth schema, auth.uid(), API roles.
@@ -33,9 +33,7 @@ const SUPABASE_STUBS = `
 export async function createTestDb({ seed = true } = {}) {
   const db = new PGlite();
   await db.exec(SUPABASE_STUBS);
-  for (const file of fs.readdirSync(MIGRATIONS).sort()) {
-    await db.exec(fs.readFileSync(new URL(file, MIGRATIONS), 'utf8'));
-  }
+  await migrate((sql, params) => (params ? db.query(sql, params) : db.exec(sql)), { log: () => {} }); // the real runner
   if (seed) await db.exec(fs.readFileSync(SEED, 'utf8'));
   return db;
 }
@@ -82,7 +80,15 @@ export async function startApi(db, { supabaseUrl = 'http://localhost:9' } = {}) 
   process.env.DATABASE_URL = 'postgresql://test:test@localhost:5432/test'; // never connected
   process.env.SUPABASE_URL = supabaseUrl;
   const { pool } = await import('../src/config/database.js');
-  pool.query = (sql, params) => db.query(sql, params);
+  // Every API query runs as campuscare_api, the limited login production uses, so a missing grant fails here first.
+  pool.query = async (sql, params) => {
+    await db.exec('set role campuscare_api');
+    try {
+      return await db.query(sql, params);
+    } finally {
+      await db.exec('reset role');
+    }
+  };
   const { default: app } = await import('../src/app.js');
 
   const server = app.listen(0);

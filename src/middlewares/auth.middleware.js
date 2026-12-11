@@ -1,6 +1,7 @@
 import { createRemoteJWKSet, jwtVerify } from 'jose';
 import { env } from '../config/env.js';
 import { findUserById } from '../models/user.model.js';
+import { perUser } from './rate-limit.middleware.js';
 
 // Supabase signs login tokens with a private key; we verify with its public keys.
 // jose fetches and caches them, so no secret is stored on this server.
@@ -25,7 +26,7 @@ export async function requireAuth(req, res, next) {
   if (!user) return res.status(401).json({ error: 'Account not found' });
 
   req.user = user;
-  next();
+  perUser(req, res, next);
 }
 
 // Use after requireAuth.
