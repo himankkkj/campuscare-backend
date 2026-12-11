@@ -96,7 +96,7 @@ describe('/api/admin: bulk edits, queue stats and people', () => {
     assert.deepEqual(r.body, { promoted: ['01fe25bcs002@kletech.ac.in'], invited: ['warden@gmail.com'], already: ['admin@gmail.com'] });
     const { body } = await call('GET', '/admin/people');
     assert.equal(body.people.find((p) => p.id === RAHUL).role, 'admin');
-    assert.deepEqual(body.invites.map((i) => i.email), ['warden@gmail.com']);
+    assert.deepEqual(body.invites.map((i) => [i.email, i.invited_by]), [['warden@gmail.com', 'Admin']]); // who sent it
     assert.equal((await call('POST', '/admin/invites', { emails: ['not-an-email'] })).status, 400);
   });
 

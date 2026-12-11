@@ -151,7 +151,7 @@ export async function postInvites(req, res) {
     .object({ emails: z.array(z.email().max(254).transform((e) => e.toLowerCase())).min(1).max(20) })
     .parse(req.body);
   const result = { promoted: [], invited: [], already: [] };
-  for (const email of new Set(emails)) result[await inviteAdmin(email)].push(email);
+  for (const email of new Set(emails)) result[await inviteAdmin(email, req.user.id)].push(email);
   res.status(201).json(result);
 }
 

@@ -61,7 +61,8 @@ export async function findPeople() {
        order by u.role = 'admin' desc, u.name`,
     ),
     pool.query(
-      `select a.email, a.invited_at from admin_invites a
+      `select a.email, a.invited_at, inviter.name as invited_by from admin_invites a
+       left join users inviter on inviter.id = a.invited_by
        where not exists (select 1 from users u where u.email = a.email)
        order by a.invited_at desc`,
     ),
@@ -92,7 +93,7 @@ export async function findPerson(id) {
 }
 
 // An email that already has an account is promoted now; anyone else becomes admin on first sign-in.
-export async function inviteAdmin(email) {
+export async function inviteAdmin(email, invitedBy = null) {
   const promoted = await pool.query(
     `update users set role = 'admin' where email = $1 and role <> 'admin' returning id`,
     [email],
@@ -100,8 +101,18 @@ export async function inviteAdmin(email) {
   if (promoted.rows.length) return 'promoted';
   const existing = await pool.query('select 1 from users where email = $1', [email]);
   if (existing.rows.length) return 'already';
-  const invited = await pool.query('insert into admin_invites (email) values ($1) on conflict do nothing returning 1', [email]);
+  const invited = await pool.query('insert into admin_invites (email, invited_by) values ($1, $2) on conflict do nothing returning 1', [email, invitedBy]);
   return invited.rows.length ? 'invited' : 'already';
+}
+
+// The first admin(s) of a fresh deployment, from the INITIAL_ADMINS setting. Does nothing once any
+// admin exists, so the setting can't be used later to add admins behind everyone's back.
+export async function bootstrapAdmins(emails) {
+  if (!emails.length) return [];
+  const { rows } = await pool.query("select 1 from users where role = 'admin' limit 1");
+  if (rows.length) return [];
+  for (const email of emails) await inviteAdmin(email);
+  return emails;
 }
 
 export async function revokeInvite(email) {

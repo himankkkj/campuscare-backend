@@ -8,6 +8,12 @@ const schema = z.object({
   DB_SSL_CA: z.string().default('./prod-ca-2021.crt'),
   FRONTEND_URL: z.url().default('http://localhost:5173'),
   SUPABASE_URL: z.url(),
+  // First admin(s) of a fresh deployment, comma-separated. Used only while there are no admins.
+  INITIAL_ADMINS: z
+    .string()
+    .default('')
+    .transform((s) => s.split(',').map((e) => e.trim().toLowerCase()).filter(Boolean))
+    .pipe(z.array(z.email())),
 });
 
 const parsed = schema.safeParse(process.env);
