@@ -1,0 +1,13 @@
+node_modules/
+*.log
+
+# Real keys and database passwords: never commit
+.env
+.env.*
+!.env.example
+
+# Database backups hold students' names and emails
+backups/
+
+# One-off local scripts
+.*.tmp.mjs
