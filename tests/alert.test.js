@@ -70,11 +70,14 @@ describe('"Report this" from the app error page', () => {
 
   test('a valid report is logged and alerted; junk is refused; a flood is cut off', async () => {
     const log = console.error;
-    console.error = () => {};
+    const logged = [];
+    console.error = (line) => logged.push(String(line));
     try {
       env.ALERT_WEBHOOK_URL = `http://localhost:${hook.address().port}/hook`;
-      const ok = await send({ id: 'err_ab12cd34', path: '/issues/4?tab=x', message: 'x is undefined', stack: ['TypeError: x is undefined'] });
+      // A line break in the message must not be able to fake a second log line.
+      const ok = await send({ id: 'err_ab12cd34', path: '/issues/4?tab=x', message: 'x is undefined\nFAKE: admin logged in', stack: ['TypeError: x\r\nis undefined'] });
       assert.equal(ok.status, 204); // (the alert itself is held: the first describe used this minute's alert)
+      assert.equal(logged[0], 'App error err_ab12cd34 on /issues/4?tab=x: x is undefined FAKE: admin logged in\nTypeError: x is undefined');
       assert.equal((await send({ id: '<script>', path: '/', message: 'm' })).status, 400);
       assert.equal((await send({ id: 'err_1', path: '/', message: 'm'.repeat(501) })).status, 400);
       for (let i = 0; i < 2; i++) await send({ id: 'err_2', path: '/', message: 'm' });

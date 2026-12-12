@@ -1,10 +1,10 @@
 import { z } from 'zod';
+import { dbInt, dbIntFromText } from './schemas.js';
 import { env } from '../config/env.js';
 import {
   countOpen,
   addComment,
   addReport,
-  countRecentReports,
   createIssue,
   findFeed,
   findIssue,
@@ -20,8 +20,8 @@ export const DAILY_REPORT_LIMIT = 5;
 
 const feedQuery = z.object({
   sort: z.enum(['hot', 'new', 'top', 'overdue']).default('hot'),
-  building: z.coerce.number().int().positive().optional(),
-  category: z.coerce.number().int().positive().optional(),
+  building: dbIntFromText().optional(),
+  category: dbIntFromText().optional(),
   mine: z.stringbool().default(false),
   limit: z.coerce.number().int().min(1).max(100).default(50),
 });
@@ -33,8 +33,8 @@ const newIssue = z.object({
   title: z.string().trim().min(3, 'Give the issue a short title (at least 3 characters).').max(120),
   description: optionalText(2000),
   landmark: optionalText(120),
-  categoryId: z.number().int().positive(),
-  spotId: z.number().int().positive(),
+  categoryId: dbInt(),
+  spotId: dbInt(),
   isAnonymous: z.boolean().default(false),
   photoPath: z.string().max(200).optional(),
 });
@@ -63,7 +63,7 @@ export async function getCounts(req, res) {
 
 export async function getSimilar(req, res) {
   const { spot, category } = z
-    .object({ spot: z.coerce.number().int().positive(), category: z.coerce.number().int().positive() })
+    .object({ spot: dbIntFromText(), category: dbIntFromText() })
     .parse(req.query);
   res.json(await findSimilar({ userId: req.user.id, spotId: spot, categoryId: category }));
 }
@@ -79,19 +79,19 @@ export async function postIssue(req, res) {
     return res.status(400).json({ error: 'That photo upload is not valid. Remove it and add the photo again.' });
   }
   // Students only: admins are invited and accountable, and log complaints that come in by phone or in person.
-  if (req.user.role !== 'admin' && (await countRecentReports(req.user.id)) >= DAILY_REPORT_LIMIT) {
+  const dailyLimit = req.user.role === 'admin' ? null : DAILY_REPORT_LIMIT;
+  const created = await createIssue({ ...body, reporterId: req.user.id, dailyLimit });
+  if (created?.limited) {
     return res.status(429).json({
       error: `You've posted ${DAILY_REPORT_LIMIT} issues in the last 24 hours, which is the daily limit. Upvote existing issues, or post again tomorrow.`,
     });
   }
-
-  const created = await createIssue({ ...body, reporterId: req.user.id });
   // No row: the spot, its building or the category doesn't exist or was archived by an admin.
   if (!created) return res.status(400).json({ error: "That building spot or category isn't available any more. Pick it again from the list." });
   res.status(201).json(created);
 }
 
-const issueId = (req) => z.coerce.number().int().positive().parse(req.params.id);
+const issueId = (req) => dbIntFromText().parse(req.params.id);
 
 export async function getIssue(req, res) {
   const issue = await findIssue({ id: issueId(req), userId: req.user.id, isAdmin: req.user.role === 'admin' });
@@ -122,9 +122,11 @@ export async function postReport(req, res) {
 }
 
 export async function postUpvote(req, res) {
-  const id = z.coerce.number().int().positive().parse(req.params.id);
+  const id = dbIntFromText().parse(req.params.id);
   if (!(await issueIsVisible(id))) return res.status(404).json({ error: 'Issue not found' });
-  res.json(await toggleUpvote(req.user.id, id));
+  const result = await toggleUpvote(req.user.id, id);
+  if (result.self) return res.status(403).json({ error: "You can't upvote your own report." });
+  res.json(result);
 }
 
 // The reporter answers "is it fixed?" once an admin marks the issue fixed.

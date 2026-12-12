@@ -12,6 +12,8 @@ export function errorHandler(err, req, res, next) {
   if (err instanceof ZodError) {
     return res.status(400).json({ error: 'Invalid input', details: z.flattenError(err).fieldErrors });
   }
+  // Broken JSON body: don't echo the parser's message back.
+  if (err.type === 'entity.parse.failed') return res.status(400).json({ error: 'Invalid JSON' });
   const status = err.status ?? 500;
   if (status >= 500) {
     console.error(err);

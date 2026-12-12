@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { dbInt, dbIntFromText } from './schemas.js';
 import {
   addAfterPhoto,
   addStatusChange,
@@ -18,7 +19,7 @@ import {
   setRole,
 } from '../models/admin.model.js';
 
-const idParam = (req) => z.coerce.number().int().positive().parse(req.params.id);
+const idParam = (req) => dbIntFromText().parse(req.params.id);
 const notFound = (res) => res.status(404).json({ error: "This issue doesn't exist or has been removed." });
 const FINAL = ['closed', 'removed'];
 
@@ -41,7 +42,7 @@ export async function getQueue(req, res) {
 
 const change = z
   .object({
-    departmentId: z.number().int().positive().nullable().optional(),
+    departmentId: dbInt().nullable().optional(),
     status: z.enum(['assigned', 'in_progress', 'fixed']).optional(),
   })
   .refine((b) => b.departmentId !== undefined || b.status, 'Send a department or a status.');
@@ -77,7 +78,7 @@ export async function patchIssue(req, res) {
 // reported back instead of failing the whole batch.
 export async function postBulk(req, res) {
   const { ids, ...body } = change
-    .and(z.object({ ids: z.array(z.number().int().positive()).min(1).max(100) }))
+    .and(z.object({ ids: z.array(dbInt()).min(1).max(100) }))
     .parse(req.body);
   if (body.departmentId && !(await departmentExists(body.departmentId))) {
     return res.status(400).json({ error: "That department doesn't exist." });
@@ -98,7 +99,7 @@ export async function postBulk(req, res) {
 }
 
 export async function postMerge(req, res) {
-  const { intoId } = z.object({ intoId: z.number().int().positive() }).parse(req.body);
+  const { intoId } = z.object({ intoId: dbInt() }).parse(req.body);
   const issue = await activeIssue(req, res);
   if (!issue) return;
   if (intoId === issue.id) return res.status(400).json({ error: "An issue can't be merged into itself." });

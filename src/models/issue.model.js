@@ -61,8 +61,36 @@ export async function countOpen() {
 }
 
 // Creates the issue and (optionally) its photo row in one atomic statement.
-export async function createIssue({ title, description, categoryId, spotId, landmark, reporterId, isAnonymous, photoPath }) {
-  const { rows } = await pool.query(
+// dailyLimit (null = none): checked and inserted inside one transaction holding a per-user lock,
+// so several posts sent at the same moment can't all pass the count. Returns { limited: true } when over.
+export async function createIssue({ title, description, categoryId, spotId, landmark, reporterId, isAnonymous, photoPath, dailyLimit = null }) {
+  const client = await pool.connect();
+  try {
+    await client.query('begin');
+    await client.query('select pg_advisory_xact_lock(hashtext($1))', [reporterId]);
+    if (dailyLimit !== null) {
+      const { rows } = await client.query(
+        `select count(*)::int as n from issues where reporter_id = $1 and created_at > now() - interval '24 hours'`,
+        [reporterId],
+      );
+      if (rows[0].n >= dailyLimit) {
+        await client.query('rollback');
+        return { limited: true };
+      }
+    }
+    const created = await insertIssue(client, { title, description, categoryId, spotId, landmark, reporterId, isAnonymous, photoPath });
+    await client.query('commit');
+    return created;
+  } catch (err) {
+    await client.query('rollback');
+    throw err;
+  } finally {
+    client.release();
+  }
+}
+
+async function insertIssue(client, { title, description, categoryId, spotId, landmark, reporterId, isAnonymous, photoPath }) {
+  const { rows } = await client.query(
     `with new_issue as (
        -- Only on a spot, building and category still in use (none archived); otherwise no row.
        insert into issues (title, description, category_id, spot_id, landmark, reporter_id, is_anonymous)
@@ -79,14 +107,6 @@ export async function createIssue({ title, description, categoryId, spotId, land
     [title, description ?? null, categoryId, spotId, landmark ?? null, reporterId, isAnonymous, photoPath ?? null],
   );
   return rows[0];
-}
-
-export async function countRecentReports(userId) {
-  const { rows } = await pool.query(
-    `select count(*)::int as n from issues where reporter_id = $1 and created_at > now() - interval '24 hours'`,
-    [userId],
-  );
-  return rows[0].n;
 }
 
 // Open issues at the same spot and category: shown before posting, to upvote instead of duplicating.
@@ -187,10 +207,13 @@ export async function issueIsVisible(issueId) {
 // "Me too": adds the user's upvote, or removes it if they had already voted.
 export async function toggleUpvote(userId, issueId) {
   const removed = await pool.query('delete from upvotes where user_id = $1 and issue_id = $2 returning 1', [userId, issueId]);
-  const voted = removed.rows.length === 0;
-  if (voted) {
+  if (removed.rows.length === 0) {
+    // You can't upvote your own report (an old self-vote can still be removed above).
+    const own = await pool.query('select 1 from issues where id = $1 and reporter_id = $2', [issueId, userId]);
+    if (own.rows.length) return { self: true };
     await pool.query('insert into upvotes (user_id, issue_id) values ($1, $2) on conflict do nothing', [userId, issueId]);
   }
+  const voted = removed.rows.length === 0;
   const { rows } = await pool.query('select count(*)::int as upvotes from upvotes where issue_id = $1', [issueId]);
   return { voted, upvotes: rows[0].upvotes };
 }

@@ -156,7 +156,7 @@ describe('system: CampusCare end to end', () => {
     assert.equal((await as('rahul').get(`/issues/${dup}`)).status, 404);
   });
 
-  // Paths: countRecentReports vs DAILY_REPORT_LIMIT (429); People page admin promotion via invite of
+  // Paths: createIssue dailyLimit vs DAILY_REPORT_LIMIT (429); People page admin promotion via invite of
   // an existing student; the promoted student now reaches the queue.
   test('limits and roles: five reports a day; an invited student becomes an admin straight away', async () => {
     let status;

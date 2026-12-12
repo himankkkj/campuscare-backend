@@ -1,14 +1,15 @@
 // Admins manage buildings, their spots, and categories. "Remove" is { archived: true }: hidden from
 // the report form, kept on old issues, and undoable with { archived: false }.
 import { z } from 'zod';
+import { dbInt, dbIntFromText } from './schemas.js';
 import { addBuilding, addCategory, addSpot, findPlaces, updateBuilding, updateCategory, updateSpot } from '../models/place.model.js';
 
-const idParam = (req) => z.coerce.number().int().positive().parse(req.params.id);
+const idParam = (req) => dbIntFromText().parse(req.params.id);
 const name = z.string().trim().min(2, 'Give it a name of at least 2 letters.').max(60);
 const floor = z.number().int().min(-2).max(30);
 const severity = z.number().int().min(0).max(10);
 const archived = z.boolean();
-const departmentId = z.number().int().positive();
+const departmentId = dbInt();
 const color = z.enum(['amber', 'sky', 'emerald', 'violet', 'rose', 'orange', 'teal', 'lime', 'pink', 'indigo']);
 
 // Sends the row, or turns database refusals into messages an admin can act on.

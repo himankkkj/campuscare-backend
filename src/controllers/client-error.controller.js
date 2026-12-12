@@ -11,8 +11,14 @@ const report = z.object({
   stack: z.array(z.string().max(300)).max(10).default([]),
 });
 
+// Line breaks in browser-sent text could fake extra log lines; flatten them.
+const oneLine = (text) => text.replace(/[\r\n\u2028\u2029]+/g, ' ');
+
 export function postClientError(req, res) {
-  const { id, path, message, stack } = report.parse(req.body);
+  const { id, ...raw } = report.parse(req.body);
+  const path = oneLine(raw.path);
+  const message = oneLine(raw.message);
+  const stack = raw.stack.map(oneLine);
   console.error(`App error ${id} on ${path}: ${message}\n${stack.join('\n')}`);
   alert(`CampusCare app error ${id} on ${path.split('?')[0]}: ${message}`);
   res.status(204).end();

@@ -89,6 +89,15 @@ export async function startApi(db, { supabaseUrl = 'http://localhost:9' } = {}) 
       await db.exec('reset role');
     }
   };
+  // Transactions (pool.connect) get the one test connection to themselves, one at a time, like a
+  // pool of size 1: a second transaction waits until the first releases it.
+  let queue = Promise.resolve();
+  pool.connect = () => {
+    let release;
+    const turn = queue.then(() => ({ query: pool.query, release }));
+    queue = new Promise((resolve) => (release = resolve));
+    return turn;
+  };
   const { default: app } = await import('../src/app.js');
 
   const server = app.listen(0);
