@@ -90,11 +90,22 @@ export async function startApi(db, { supabaseUrl = 'http://localhost:9' } = {}) 
     }
   };
   // Transactions (pool.connect) get the one test connection to themselves, one at a time, like a
-  // pool of size 1: a second transaction waits until the first releases it.
+  // pool of size 1: a second transaction waits until the first releases it. The api role is set once
+  // for the whole transaction (not per statement, as pool.query does): you can't `set role` inside a
+  // transaction that a failed statement has aborted, so per-statement switching would stop rollback.
   let queue = Promise.resolve();
   pool.connect = () => {
     let release;
-    const turn = queue.then(() => ({ query: pool.query, release }));
+    const turn = queue.then(async () => {
+      await db.exec('set role campuscare_api');
+      return {
+        query: (sql, params) => db.query(sql, params),
+        release: () => {
+          db.exec('reset role').catch(() => {});
+          release();
+        },
+      };
+    });
     queue = new Promise((resolve) => (release = resolve));
     return turn;
   };

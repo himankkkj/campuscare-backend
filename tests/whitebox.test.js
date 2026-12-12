@@ -44,9 +44,10 @@ describe('white-box: branches the feature suites do not reach', () => {
 
   // issue.controller postIssue catch: an error other than 23503 (bad spot/category) is rethrown
   test('reporting: an unexpected database error is not mistaken for a bad spot, it is a 500', async () => {
-    const real = pool.query;
+    // The insert runs inside a transaction (client.query -> db.query), so inject at the db layer.
+    const real = db.query.bind(db);
     const log = console.error;
-    pool.query = (sql, params) =>
+    db.query = (sql, params) =>
       /insert into issues/.test(sql) ? Promise.reject(Object.assign(new Error('deadlock detected'), { code: '40P01' })) : real(sql, params);
     console.error = () => {};
     try {
@@ -54,7 +55,7 @@ describe('white-box: branches the feature suites do not reach', () => {
       assert.equal(r.status, 500);
       assert.doesNotMatch(r.body.error, /building spot/);
     } finally {
-      pool.query = real;
+      db.query = real;
       console.error = log;
     }
   });
@@ -115,7 +116,7 @@ describe('white-box: branches the feature suites do not reach', () => {
   test('admin: every action on a missing issue or user is a 404', async () => {
     const missing = [
       ['POST', '/admin/issues/999/merge', { intoId: 1 }],
-      ['POST', '/admin/issues/999/photos', { path: `${ADMIN}/fix.webp` }],
+      ['POST', '/admin/issues/999/photos', { path: `${ADMIN}/66666666-1111-4a2b-9c3d-123456789abc.webp` }],
       ['POST', '/admin/issues/999/dismiss-flags', undefined],
       ['POST', '/admin/users/44444444-4444-4444-4444-444444444444/ban', { banned: true }],
     ]

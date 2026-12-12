@@ -68,7 +68,7 @@ describe('system: CampusCare end to end', () => {
 
     assert.equal((await as('admin').patch(`/admin/issues/${id}`, { departmentId: 2 })).body.status, 'assigned');
     assert.equal((await as('admin').patch(`/admin/issues/${id}`, { status: 'in_progress' })).body.status, 'in_progress');
-    assert.equal((await as('admin').post(`/admin/issues/${id}/photos`, { path: `${ADMIN}/fixed.webp` })).status, 201);
+    assert.equal((await as('admin').post(`/admin/issues/${id}/photos`, { path: `${ADMIN}/55555555-1111-4a2b-9c3d-123456789abc.webp` })).status, 201);
     assert.equal((await as('admin').patch(`/admin/issues/${id}`, { status: 'fixed' })).body.status, 'fixed');
 
     // Both the reporter and the upvoter heard about all three changes; the admin heard nothing.

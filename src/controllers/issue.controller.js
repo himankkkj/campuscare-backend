@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { dbInt, dbIntFromText } from './schemas.js';
+import { dbInt, dbIntFromText, isDuplicatePhoto, isPhotoPath } from './schemas.js';
 import { env } from '../config/env.js';
 import {
   countOpen,
@@ -74,13 +74,20 @@ export async function postIssue(req, res) {
   }
   const body = newIssue.parse(req.body);
 
-  // Photos must be uploaded into the reporter's own folder (storage rules enforce the same).
-  if (body.photoPath && !new RegExp(`^${req.user.id}/[a-z0-9-]+\\.(webp|jpe?g|png)$`).test(body.photoPath)) {
+  // The path must have the shape the client uploads (random folder, random file). It no longer
+  // encodes the reporter, so the public photo URL can't reveal who posted an anonymous issue.
+  if (body.photoPath && !isPhotoPath(body.photoPath)) {
     return res.status(400).json({ error: 'That photo upload is not valid. Remove it and add the photo again.' });
   }
   // Students only: admins are invited and accountable, and log complaints that come in by phone or in person.
   const dailyLimit = req.user.role === 'admin' ? null : DAILY_REPORT_LIMIT;
-  const created = await createIssue({ ...body, reporterId: req.user.id, dailyLimit });
+  let created;
+  try {
+    created = await createIssue({ ...body, reporterId: req.user.id, dailyLimit });
+  } catch (err) {
+    if (isDuplicatePhoto(err)) return res.status(400).json({ error: 'That photo is already on another report. Add the photo again.' });
+    throw err;
+  }
   if (created?.limited) {
     return res.status(429).json({
       error: `You've posted ${DAILY_REPORT_LIMIT} issues in the last 24 hours, which is the daily limit. Upvote existing issues, or post again tomorrow.`,

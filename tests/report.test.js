@@ -34,24 +34,39 @@ describe('reporting an issue', () => {
     assert.deepEqual(rows[0], { title: 'Tap leaking in washroom', description: 'Since morning', landmark: 'Near the sinks', is_anonymous: true, reporter_id: ASHA });
   });
 
-  test('saves the photo path when it is in the reporter’s own folder', async () => {
-    const r = await post(rahul, { ...valid, photoPath: `${RAHUL}/9f0c2a1e-1111-4a2b-9c3d-123456789abc.webp` });
+  test('saves the photo path (its folder is random, not the reporter’s id)', async () => {
+    const path = '7f3a1b2c-0000-4a2b-9c3d-000000000001/9f0c2a1e-1111-4a2b-9c3d-123456789abc.webp';
+    const r = await post(rahul, { ...valid, photoPath: path });
     assert.equal(r.status, 201);
     const { rows } = await db.query('select path, kind from issue_photos where issue_id = $1', [r.body.id]);
-    assert.deepEqual(rows, [{ path: `${RAHUL}/9f0c2a1e-1111-4a2b-9c3d-123456789abc.webp`, kind: 'report' }]);
+    assert.deepEqual(rows, [{ path, kind: 'report' }]);
   });
 
   test('the feed gets the full photo and the small copy next to it', async () => {
-    const r = await post(rahul, { ...valid, photoPath: `${RAHUL}/aaaaaaaa-2222-4a2b-9c3d-123456789abc.webp` });
+    const path = '7f3a1b2c-0000-4a2b-9c3d-000000000002/aaaaaaaa-2222-4a2b-9c3d-123456789abc.webp';
+    const r = await post(rahul, { ...valid, photoPath: path });
     const feed = await api.request('/issues?sort=new', { token: rahul });
     const it = feed.body.find((i) => i.id === r.body.id);
-    assert.equal(it.photo_url, `${keys.url}/storage/v1/object/public/issue-photos/${RAHUL}/aaaaaaaa-2222-4a2b-9c3d-123456789abc.webp`);
-    assert.equal(it.photo_thumb_url, `${keys.url}/storage/v1/object/public/issue-photos/${RAHUL}/aaaaaaaa-2222-4a2b-9c3d-123456789abc-thumb.webp`);
+    assert.equal(it.photo_url, `${keys.url}/storage/v1/object/public/issue-photos/${path}`);
+    assert.equal(it.photo_thumb_url, `${keys.url}/storage/v1/object/public/issue-photos/${path.replace('.webp', '-thumb.webp')}`);
   });
 
-  test('rejects a photo from someone else’s folder', async () => {
-    const r = await post(rahul, { ...valid, photoPath: `${ASHA}/stolen.webp` });
-    assert.equal(r.status, 400);
+  test('rejects a malformed photo path (bad shape, a thumb, or a path trick)', async () => {
+    const bad = [
+      `${ASHA}/stolen.webp`, // file part isn't a uuid
+      'notauuid/9f0c2a1e-1111-4a2b-9c3d-123456789abc.webp', // folder isn't a uuid
+      '7f3a1b2c-0000-4a2b-9c3d-000000000001/9f0c2a1e-1111-4a2b-9c3d-123456789abc-thumb.webp', // the thumb, not the photo
+      '../7f3a1b2c-0000-4a2b-9c3d-000000000001/9f0c2a1e-1111-4a2b-9c3d-123456789abc.webp', // traversal
+    ];
+    for (const photoPath of bad) assert.equal((await post(rahul, { ...valid, photoPath })).status, 400);
+  });
+
+  test('a photo path can’t be reattached to another report', async () => {
+    const path = '7f3a1b2c-0000-4a2b-9c3d-000000000009/cccccccc-9999-4a2b-9c3d-123456789abc.webp';
+    assert.equal((await post(rahul, { ...valid, photoPath: path })).status, 201);
+    const again = await post(rahul, { ...valid, photoPath: path });
+    assert.equal(again.status, 400);
+    assert.match(again.body.error, /already on another report/);
   });
 
   test('rejects a missing or too-short title, and a missing spot', async () => {
@@ -131,10 +146,11 @@ describe('reporting an issue', () => {
     assert.deepEqual([r.status, r.body], [400, { error: 'Invalid JSON' }]);
   });
 
-  test('storage: a student can upload only into their own photo folder', async () => {
+  test('storage: a signed-in user can upload into the photo bucket (any folder), but not another bucket', async () => {
     await asRole(db, ASHA, async () => {
-      await db.query(`insert into storage.objects (bucket_id, name) values ('issue-photos', $1)`, [`${ASHA}/a.webp`]);
-      await assert.rejects(db.query(`insert into storage.objects (bucket_id, name) values ('issue-photos', $1)`, [`${RAHUL}/b.webp`]));
+      await db.query(`insert into storage.objects (bucket_id, name) values ('issue-photos', $1)`, ['11111111-0000-4a2b-9c3d-000000000001/a.webp']);
+      // A random folder that isn't the uploader's id is allowed now: the path no longer reveals who posted.
+      await db.query(`insert into storage.objects (bucket_id, name) values ('issue-photos', $1)`, ['22222222-0000-4a2b-9c3d-000000000002/b.webp']);
       await assert.rejects(db.query(`insert into storage.objects (bucket_id, name) values ('other-bucket', $1)`, [`${ASHA}/c.webp`]));
     });
   });

@@ -83,11 +83,12 @@ describe('/api/admin', () => {
     assert.match(r.body.error, /Pick a department/);
   });
 
-  test('an after-the-fix photo must be in the admin’s own folder', async () => {
-    assert.equal((await call('POST', '/admin/issues/2/photos', { path: `${ASHA}/x.webp` })).status, 400);
-    assert.equal((await call('POST', '/admin/issues/2/photos', { path: `${ADMIN}/fixed.webp` })).status, 201);
+  test('an after-the-fix photo must be a valid upload path', async () => {
+    const path = `${ADMIN}/44444444-1111-4a2b-9c3d-123456789abc.webp`;
+    assert.equal((await call('POST', '/admin/issues/2/photos', { path: `${ASHA}/x.webp` })).status, 400); // malformed shape
+    assert.equal((await call('POST', '/admin/issues/2/photos', { path })).status, 201);
     const { rows } = await db.query("select path from issue_photos where issue_id = 2 and kind = 'after'");
-    assert.deepEqual(rows, [{ path: `${ADMIN}/fixed.webp` }]);
+    assert.deepEqual(rows, [{ path }]);
   });
 
   test('merging moves votes and comments to the main issue and hides the duplicate', async () => {

@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { dbInt, dbIntFromText } from './schemas.js';
+import { dbInt, dbIntFromText, isDuplicatePhoto, isPhotoPath } from './schemas.js';
 import {
   addAfterPhoto,
   addStatusChange,
@@ -113,12 +113,17 @@ export async function postMerge(req, res) {
 
 export async function postAfterPhoto(req, res) {
   const { path } = z.object({ path: z.string().max(200) }).parse(req.body);
-  if (!new RegExp(`^${req.user.id}/[a-z0-9-]+\\.(webp|jpe?g|png)$`).test(path)) {
+  if (!isPhotoPath(path)) {
     return res.status(400).json({ error: 'That photo upload is not valid. Add the photo again.' });
   }
   const issue = await activeIssue(req, res);
   if (!issue) return;
-  await addAfterPhoto(issue.id, path);
+  try {
+    await addAfterPhoto(issue.id, path);
+  } catch (err) {
+    if (isDuplicatePhoto(err)) return res.status(400).json({ error: 'That photo is already on another report. Add the photo again.' });
+    throw err;
+  }
   res.status(201).json({ added: true });
 }
 
