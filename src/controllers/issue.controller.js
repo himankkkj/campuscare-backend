@@ -78,7 +78,8 @@ export async function postIssue(req, res) {
   if (body.photoPath && !new RegExp(`^${req.user.id}/[a-z0-9-]+\\.(webp|jpe?g|png)$`).test(body.photoPath)) {
     return res.status(400).json({ error: 'That photo upload is not valid. Remove it and add the photo again.' });
   }
-  if ((await countRecentReports(req.user.id)) >= DAILY_REPORT_LIMIT) {
+  // Students only: admins are invited and accountable, and log complaints that come in by phone or in person.
+  if (req.user.role !== 'admin' && (await countRecentReports(req.user.id)) >= DAILY_REPORT_LIMIT) {
     return res.status(429).json({
       error: `You've posted ${DAILY_REPORT_LIMIT} issues in the last 24 hours, which is the daily limit. Upvote existing issues, or post again tomorrow.`,
     });

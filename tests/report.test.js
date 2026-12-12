@@ -75,6 +75,13 @@ describe('reporting an issue', () => {
     assert.match(r.body.error, /daily limit/);
   });
 
+  test('admins have no daily limit (they log complaints from phone calls and visits)', async () => {
+    await db.query("update users set role = 'admin' where id = $1", [RAHUL]);
+    const { rows } = await db.query("select count(*)::int as n from issues where reporter_id = $1 and created_at > now() - interval '24 hours'", [RAHUL]);
+    for (let i = rows[0].n; i < 7; i++) assert.equal((await post(rahul, { ...valid, title: `Phone complaint ${i}` })).status, 201);
+    await db.query("update users set role = 'student' where id = $1", [RAHUL]);
+  });
+
   test('suggests open issues at the same spot and category, most upvoted first', async () => {
     await db.query('insert into upvotes (user_id, issue_id) values ($1, 2)', [ASHA]);
     const { status, body } = await api.request('/issues/similar?spot=1&category=2', { token: rahul });
