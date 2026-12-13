@@ -84,6 +84,13 @@ describe('reporting an issue', () => {
     assert.equal((await post(banned, valid)).status, 403);
   });
 
+  test('banned users cannot upvote or flag either (read-only)', async () => {
+    const { rows } = await db.query(`insert into issues (title, category_id, spot_id, reporter_id) values ('Someone else', 2, 1, $1) returning id`, [ASHA]);
+    const id = rows[0].id;
+    assert.equal((await api.request(`/issues/${id}/upvote`, { token: banned, method: 'POST' })).status, 403);
+    assert.equal((await api.request(`/issues/${id}/report`, { token: banned, method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ reason: 'spam' }) })).status, 403);
+  });
+
   test('allows 5 reports a day, then explains the limit', async () => {
     const { rows } = await db.query('select count(*)::int as n from issues where reporter_id = $1', [ASHA]);
     for (let i = rows[0].n; i < 5; i++) assert.equal((await post(asha, { ...valid, title: `Report number ${i}` })).status, 201);
@@ -152,6 +159,12 @@ describe('reporting an issue', () => {
       // A random folder that isn't the uploader's id is allowed now: the path no longer reveals who posted.
       await db.query(`insert into storage.objects (bucket_id, name) values ('issue-photos', $1)`, ['22222222-0000-4a2b-9c3d-000000000002/b.webp']);
       await assert.rejects(db.query(`insert into storage.objects (bucket_id, name) values ('other-bucket', $1)`, [`${ASHA}/c.webp`]));
+    });
+  });
+
+  test('storage: a banned user cannot upload at all', async () => {
+    await asRole(db, BANNED, async () => {
+      await assert.rejects(db.query(`insert into storage.objects (bucket_id, name, owner) values ('issue-photos', $1, $2)`, ['banned-folder/x.webp', BANNED]));
     });
   });
 

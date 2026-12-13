@@ -68,4 +68,13 @@ describe('admin onboarding', () => {
     const admins = (await db.query("select count(*)::int as n from users where role = 'admin'")).rows[0].n;
     assert.equal(admins, 1);
   });
+
+  test('the display name from signup metadata is whitespace-collapsed and capped at 80 chars', async () => {
+    const id = '55555555-5555-5555-5555-555555555555';
+    await signUp(db, id, '01fe25bcs050@kletech.ac.in', `  Spaced\n\tName  ${'x'.repeat(200)}`);
+    const { name } = (await db.query('select name from users where id = $1', [id])).rows[0];
+    assert.equal(name.length, 80);
+    assert.ok(name.startsWith('Spaced Name '));
+    assert.ok(!/[\n\t]|\s{2,}/.test(name)); // newlines/tabs/double-spaces collapsed
+  });
 });

@@ -18,6 +18,8 @@ import {
 } from '../models/issue.model.js';
 
 export const DAILY_REPORT_LIMIT = 5;
+// A banned account keeps read access but can't create or influence content (post, comment, vote, flag).
+const SUSPENDED = 'Your account is suspended, so it can only read. Contact an admin if you think this is a mistake.';
 
 const feedQuery = z.object({
   sort: z.enum(['hot', 'new', 'top', 'overdue']).default('hot'),
@@ -122,6 +124,7 @@ export async function postComment(req, res) {
 }
 
 export async function postReport(req, res) {
+  if (req.user.banned_at) return res.status(403).json({ error: SUSPENDED });
   const { reason } = z.object({ reason: z.enum(['spam', 'offensive', 'off_topic', 'duplicate']) }).parse(req.body);
   const id = issueId(req);
   if (!(await issueIsVisible(id))) return res.status(404).json({ error: "This issue doesn't exist or has been removed." });
@@ -135,6 +138,7 @@ export async function postReport(req, res) {
 }
 
 export async function postUpvote(req, res) {
+  if (req.user.banned_at) return res.status(403).json({ error: SUSPENDED });
   const id = dbIntFromText().parse(req.params.id);
   if (!(await issueIsVisible(id))) return res.status(404).json({ error: 'Issue not found' });
   const result = await toggleUpvote(req.user.id, id);
