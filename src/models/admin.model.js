@@ -146,8 +146,9 @@ export async function departmentExists(id) {
   return rows.length > 0;
 }
 
-// Folds a duplicate into the main issue in one statement: votes and comments move over.
-export async function mergeIssue(sourceId, targetId) {
+// Folds a duplicate into the main issue in one statement: votes and comments move over, and the
+// source records who merged it (merged_by/merged_at) since the merge is one-way and irreversible.
+export async function mergeIssue(sourceId, targetId, adminId) {
   await pool.query(
     `with moved_votes as (
        insert into upvotes (user_id, issue_id, voted_at)
@@ -158,8 +159,8 @@ export async function mergeIssue(sourceId, targetId) {
      ), moved_comments as (
        update comments set issue_id = $2 where issue_id = $1 returning 1
      )
-     update issues set merged_into = $2 where id = $1`,
-    [sourceId, targetId],
+     update issues set merged_into = $2, merged_by = $3, merged_at = now() where id = $1`,
+    [sourceId, targetId, adminId],
   );
 }
 

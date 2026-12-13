@@ -102,6 +102,10 @@ describe('/api/admin', () => {
     assert.equal(votes, 1);
     assert.equal((await db.query('select count(*)::int as n from upvotes where issue_id = 2 and user_id = $1', [ASHA])).rows[0].n, 0);
     assert.equal(comments, 1);
+    const m = (await db.query('select merged_into, merged_by, merged_at from issues where id = 3')).rows[0];
+    assert.equal(m.merged_into, 2);
+    assert.equal(m.merged_by, ADMIN); // audit trail: who merged it
+    assert.ok(m.merged_at instanceof Date);
     assert.equal((await call('GET', '/admin/queue')).body.items.some((i) => i.id === 3), false);
     assert.equal((await call('PATCH', '/admin/issues/3', { status: 'fixed' })).status, 404);
   });

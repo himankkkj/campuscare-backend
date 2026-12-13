@@ -107,7 +107,7 @@ export async function postMerge(req, res) {
   if (!target || target.merged_into || FINAL.includes(target.status)) {
     return res.status(400).json({ error: 'Merge into an issue that is still open.' });
   }
-  await mergeIssue(issue.id, intoId);
+  await mergeIssue(issue.id, intoId, req.user.id);
   res.json({ merged: true, into: intoId });
 }
 
