@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import { dbInt, dbIntFromText, isDuplicatePhoto, isPhotoPath } from './schemas.js';
 import { env } from '../config/env.js';
+import { alert } from '../services/alert.service.js';
 import {
   countOpen,
   addComment,
@@ -9,7 +10,7 @@ import {
   findFeed,
   findIssue,
   findIssueStatus,
-  HIDE_AFTER_REPORTS,
+  FLAGS_FOR_REVIEW,
   findSimilar,
   issueIsVisible,
   settleFix,
@@ -125,7 +126,12 @@ export async function postReport(req, res) {
   const id = issueId(req);
   if (!(await issueIsVisible(id))) return res.status(404).json({ error: "This issue doesn't exist or has been removed." });
   const reports = await addReport({ issueId: id, userId: req.user.id, reason });
-  res.status(201).json({ reported: true, hidden: reports >= HIDE_AFTER_REPORTS });
+  // Don't hide the post (a few students shouldn't be able to bury a real complaint); alert admins to
+  // review it instead. Fire once, the moment it crosses the threshold.
+  if (reports === FLAGS_FOR_REVIEW) {
+    alert(`CampusCare: issue CC-${String(id).padStart(4, '0')} has ${reports} reports and needs review.`);
+  }
+  res.status(201).json({ reported: true });
 }
 
 export async function postUpvote(req, res) {

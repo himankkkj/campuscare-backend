@@ -111,15 +111,15 @@ describe('system: CampusCare end to end', () => {
     assert.deepEqual([latest.title, latest.status, latest.by], ['Corridor light flickering', 'closed', 'CampusCare']);
   });
 
-  // Journey 3. Paths: addReport -> HIDE_AFTER_REPORTS hides from students but not admins;
+  // Journey 3. Paths: addReport -> FLAGS_FOR_REVIEW alerts admins but keeps the post visible;
   // queue 'flagged'; removeIssue -> user_strikes view -> auto-ban at 3; banned checks in postIssue,
   // postComment; setBanned(false) restores posting; removal notifies only the reporter.
-  test('journey 3: spam is flagged and hidden, removed with strikes, the third bans, unban restores', async () => {
+  test('journey 3: spam is flagged (stays visible for review), removed with strikes, the third bans, unban restores', async () => {
     const ids = [];
     for (const n of [1, 2, 3]) ids.push((await as('spam').post('/issues', { title: `cheap phones ${n}`, categoryId: 7, spotId: 1 })).body.id);
     for (const who of ['asha', 'rahul', 'priya']) await as(who).post(`/issues/${ids[0]}/report`, { reason: 'spam' });
 
-    assert.equal((await as('kiran').get('/issues?sort=new')).body.some((i) => i.id === ids[0]), false); // hidden
+    assert.equal((await as('kiran').get('/issues?sort=new')).body.some((i) => i.id === ids[0]), true); // stays visible, under review
     assert.equal((await as('admin').get('/issues?sort=new')).body.some((i) => i.id === ids[0]), true);
     assert.deepEqual((await as('admin').get('/admin/queue?filter=flagged')).body.items.map((i) => i.id), [ids[0]]);
 

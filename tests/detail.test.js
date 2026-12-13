@@ -90,20 +90,19 @@ describe('issue detail, comments and reports', () => {
 
   test('reporting a post: once per student, needs a known reason', async () => {
     assert.equal((await send(s1, '/issues/2/report', { reason: 'nonsense' })).status, 400);
-    assert.deepEqual((await send(s1, '/issues/2/report', { reason: 'spam' })).body, { reported: true, hidden: false });
-    assert.deepEqual((await send(s1, '/issues/2/report', { reason: 'spam' })).body, { reported: true, hidden: false });
+    assert.deepEqual((await send(s1, '/issues/2/report', { reason: 'spam' })).body, { reported: true });
+    assert.deepEqual((await send(s1, '/issues/2/report', { reason: 'spam' })).body, { reported: true });
     assert.equal((await api.request('/issues/2', { token: s1 })).body.reported_by_me, true);
   });
 
-  test('after 3 reports the post is hidden from students but not from admins', async () => {
+  test('after 3 reports the post stays visible to students; admins see the flag count', async () => {
     await send(s2, '/issues/2/report', { reason: 'spam' });
-    assert.deepEqual((await send(s3, '/issues/2/report', { reason: 'off_topic' })).body, { reported: true, hidden: true });
-    assert.equal((await api.request('/issues/2', { token: asha })).status, 404);
-    const feed = (await api.request('/issues?sort=new', { token: asha })).body.map((i) => i.title);
-    assert.deepEqual(feed, ['Tap leak']);
+    assert.deepEqual((await send(s3, '/issues/2/report', { reason: 'off_topic' })).body, { reported: true });
+    // Not hidden: a few students can't bury a real complaint. Admins are alerted to review it.
+    assert.equal((await api.request('/issues/2', { token: asha })).status, 200);
+    assert.equal((await api.request('/issues?sort=new', { token: asha })).body.some((i) => i.id === 2), true);
     const adminView = await api.request('/issues/2', { token: admin });
     assert.equal(adminView.status, 200);
     assert.equal(adminView.body.report_count, 3);
-    assert.equal((await api.request('/issues?sort=new', { token: admin })).body.length, 2);
   });
 });

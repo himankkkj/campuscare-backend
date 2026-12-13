@@ -1,7 +1,9 @@
 import { pool } from '../config/database.js';
 
-// A post flagged by this many students is hidden from students until an admin reviews it.
-export const HIDE_AFTER_REPORTS = 3;
+// When this many distinct students flag a post, admins are alerted to review it. The post stays
+// visible to everyone meanwhile (admins decide whether to remove it) -- so a few students can't
+// quietly bury a real complaint.
+export const FLAGS_FOR_REVIEW = 3;
 
 // Feed ordering. "hot" = votes decayed by age, so fresh popular issues rise (Reddit-style).
 const ORDER = {
@@ -29,7 +31,6 @@ export async function findFeed({ userId, isAdmin, sort, buildingId, categoryId, 
      join users u on u.id = s.reporter_id
      left join departments d on d.id = s.department_id
      where s.merged_into is null and s.status <> 'removed'
-       and ($2 or s.report_count < ${HIDE_AFTER_REPORTS})
        and ($3::int is null or b.id = $3)
        and ($4::int is null or c.id = $4)
        and (not $5 or s.reporter_id = $1)
@@ -142,8 +143,7 @@ export async function findIssue({ id, userId, isAdmin }) {
      join buildings b on b.id = sp.building_id
      join users u on u.id = s.reporter_id
      left join departments d on d.id = s.department_id
-     where s.id = $1 and s.merged_into is null and s.status <> 'removed'
-       and ($3 or s.report_count < ${HIDE_AFTER_REPORTS})`,
+     where s.id = $1 and s.merged_into is null and s.status <> 'removed'`,
     [id, userId, isAdmin],
   );
   if (!rows[0]) return null;
