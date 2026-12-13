@@ -27,6 +27,7 @@ const feedQuery = z.object({
   category: dbIntFromText().optional(),
   mine: z.stringbool().default(false),
   limit: z.coerce.number().int().min(1).max(100).default(50),
+  offset: z.coerce.number().int().min(0).max(10_000).default(0),
 });
 
 const optionalText = (max) =>
@@ -56,6 +57,7 @@ export async function getFeed(req, res) {
     categoryId: q.category,
     mine: q.mine,
     limit: q.limit,
+    offset: q.offset,
   });
   res.json(rows.map(({ photo_path, ...issue }) => ({ ...issue, photo_url: photoUrl(photo_path), photo_thumb_url: thumbUrl(photo_path) })));
 }

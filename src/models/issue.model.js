@@ -14,7 +14,7 @@ const ORDER = {
 };
 
 // One page of the feed. Anonymous reporters stay hidden from everyone except admins.
-export async function findFeed({ userId, isAdmin, sort, buildingId, categoryId, mine, limit }) {
+export async function findFeed({ userId, isAdmin, sort, buildingId, categoryId, mine, limit, offset = 0 }) {
   const { rows } = await pool.query(
     `select s.id, s.code, s.title, s.description, s.created_at, s.status, s.upvotes::int, s.is_overdue, s.is_anonymous,
             c.id as category_id, c.name as category, c.color as category_color, b.id as building_id, b.name as building, sp.floor, sp.name as spot,
@@ -36,8 +36,8 @@ export async function findFeed({ userId, isAdmin, sort, buildingId, categoryId, 
        and (not $5 or s.reporter_id = $1)
        and ($6 <> 'overdue' or s.is_overdue)
      order by ${ORDER[sort]}
-     limit $7`,
-    [userId, isAdmin, buildingId ?? null, categoryId ?? null, mine, sort, limit],
+     limit $7 offset $8`,
+    [userId, isAdmin, buildingId ?? null, categoryId ?? null, mine, sort, limit, offset],
   );
   return rows;
 }

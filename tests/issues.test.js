@@ -45,6 +45,12 @@ describe('/api/issues', () => {
     assert.deepEqual(titles(body), ['Tap leak', 'Loose wire', 'Door stuck']);
   });
 
+  test('pages through the feed with limit and offset', async () => {
+    assert.deepEqual(titles((await api.request('/issues?sort=new&limit=2', { token: rahul })).body), ['Tap leak', 'Loose wire']);
+    assert.deepEqual(titles((await api.request('/issues?sort=new&limit=2&offset=2', { token: rahul })).body), ['Door stuck']);
+    assert.deepEqual((await api.request('/issues?sort=new&limit=2&offset=4', { token: rahul })).body, []); // past the end -> empty, so the client stops
+  });
+
   test('an anonymous reporter is hidden from students but shown to admins', async () => {
     const studentView = (await api.request('/issues?sort=new', { token: rahul })).body.find((i) => i.title === 'Tap leak');
     assert.equal(studentView.author, null);
