@@ -46,6 +46,13 @@ describe('GET /api/dashboard (public)', () => {
     assert.ok((await res.json()).totals);
   });
 
+  test('the result is memoized for a minute (not recomputed per request)', async () => {
+    const { findDashboard } = await import('../src/models/dashboard.model.js');
+    const a = await findDashboard();
+    const b = await findDashboard();
+    assert.equal(a, b); // same cached object within the window, so the DB wasn't hit again
+  });
+
   test('headline numbers leave out removed and merged issues', async () => {
     const { totals } = (await api.request('/dashboard')).body;
     assert.deepEqual(totals, { open: 3, overdue: 1, unassigned: 1, fixed_30d: 3, median_fix_hours: 30 });

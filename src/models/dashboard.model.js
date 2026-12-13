@@ -8,7 +8,25 @@ const OPEN = "s.status not in ('fixed', 'closed', 'removed')";
 const FIX_HOURS = 'extract(epoch from s.fixed_at - s.created_at) / 3600';
 const RECENT_FIX = "s.fixed_at > now() - interval '90 days'";
 
-export async function findDashboard() {
+// Public, read-heavy, and minute-stale by design (the same window as the Cache-Control header): cache
+// the result for 60s so a link shared across campus doesn't recompute five aggregate queries for every
+// visitor. Callers within the window share one in-flight computation; a failed one is not cached.
+const TTL = 60_000;
+let cached = null; // { at, promise }
+
+export function findDashboard() {
+  if (!cached || Date.now() - cached.at >= TTL) {
+    const entry = { at: Date.now() };
+    entry.promise = compute().catch((err) => {
+      if (cached === entry) cached = null; // don't serve a failed computation for a whole minute
+      throw err;
+    });
+    cached = entry;
+  }
+  return cached.promise;
+}
+
+async function compute() {
   const [totals, departments, weeks, months, days] = await Promise.all([
     pool.query(
       `select count(*) filter (where ${OPEN})::int as open,
