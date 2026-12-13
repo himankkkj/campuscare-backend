@@ -151,7 +151,8 @@ export async function mergeIssue(sourceId, targetId) {
   await pool.query(
     `with moved_votes as (
        insert into upvotes (user_id, issue_id, voted_at)
-       select user_id, $2, voted_at from upvotes where issue_id = $1
+       select user_id, $2, voted_at from upvotes
+       where issue_id = $1 and user_id <> (select reporter_id from issues where id = $2)
        on conflict do nothing
        returning 1
      ), moved_comments as (
@@ -171,11 +172,12 @@ export async function clearReports(issueId) {
 }
 
 // Removing a post is a strike against its reporter; at STRIKES_TO_BAN they are banned automatically.
+// Admins are never auto-banned (the manual ban endpoint refuses them too) -- a demote has to come first.
 export async function removeIssue(issueId, adminId, reporterId) {
   await addStatusChange(issueId, 'removed', adminId);
   const { rows } = await pool.query(
     `with s as (select coalesce((select strikes from user_strikes where user_id = $1), 0)::int as strikes)
-     update users set banned_at = case when (select strikes from s) >= $2 then coalesce(banned_at, now()) else banned_at end
+     update users set banned_at = case when (select strikes from s) >= $2 and role <> 'admin' then coalesce(banned_at, now()) else banned_at end
      where id = $1
      returning (select strikes from s) as strikes, banned_at is not null as banned`,
     [reporterId, STRIKES_TO_BAN],

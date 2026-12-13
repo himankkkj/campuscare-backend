@@ -97,7 +97,10 @@ describe('/api/admin', () => {
     assert.deepEqual(r.body, { merged: true, into: 2 });
     const votes = (await db.query('select count(*)::int as n from upvotes where issue_id = 2')).rows[0].n;
     const comments = (await db.query('select count(*)::int as n from comments where issue_id = 2')).rows[0].n;
-    assert.equal(votes, 2);
+    // Issue 3 had votes from Asha + Admin. Issue 2 is Asha's own, so Asha's vote is NOT carried over
+    // (it would be a self-upvote the API forbids); only Admin's moves.
+    assert.equal(votes, 1);
+    assert.equal((await db.query('select count(*)::int as n from upvotes where issue_id = 2 and user_id = $1', [ASHA])).rows[0].n, 0);
     assert.equal(comments, 1);
     assert.equal((await call('GET', '/admin/queue')).body.items.some((i) => i.id === 3), false);
     assert.equal((await call('PATCH', '/admin/issues/3', { status: 'fixed' })).status, 404);
@@ -113,6 +116,18 @@ describe('/api/admin', () => {
     assert.deepEqual((await call('POST', '/admin/issues/5/remove')).body.reporter, { strikes: 2, banned: false });
     assert.deepEqual((await call('POST', '/admin/issues/6/remove')).body.reporter, { strikes: 3, banned: true });
     assert.equal((await call('POST', '/admin/issues/6/remove')).status, 404); // already removed
+  });
+
+  test('an admin reporter is never auto-banned, even at the strike threshold', async () => {
+    const { rows } = await db.query(
+      `insert into issues (title, category_id, spot_id, reporter_id) values
+        ('a1', 7, 1, $1), ('a2', 7, 1, $1), ('a3', 7, 1, $1) returning id`,
+      [ADMIN],
+    );
+    let last;
+    for (const { id } of rows) last = (await call('POST', `/admin/issues/${id}/remove`)).body.reporter;
+    assert.deepEqual(last, { strikes: 3, banned: false }); // 3 strikes, but admins aren't auto-banned
+    assert.equal((await db.query('select banned_at from users where id = $1', [ADMIN])).rows[0].banned_at, null);
   });
 
   test('manual ban and unban; admins cannot be banned', async () => {
