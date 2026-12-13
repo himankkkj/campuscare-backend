@@ -154,4 +154,19 @@ describe('reporting an issue', () => {
       await assert.rejects(db.query(`insert into storage.objects (bucket_id, name) values ('other-bucket', $1)`, [`${ASHA}/c.webp`]));
     });
   });
+
+  test('storage: a user is capped at 20 photo uploads/hour, but admins are not', async () => {
+    const put = (name, owner) =>
+      db.query(`insert into storage.objects (bucket_id, name, owner) values ('issue-photos', $1, $2)`, [name, owner]);
+    await asRole(db, ASHA, async () => {
+      for (let i = 0; i < 20; i++) await put(`cap/${i}.webp`, ASHA); // 20 in the last hour: allowed
+      await assert.rejects(put('cap/over.webp', ASHA)); // the 21st is blocked
+    });
+    const ADM = '66666666-6666-6666-6666-666666666666';
+    await signUp(db, ADM, '01fe25bcs099@kletech.ac.in', 'Adm');
+    await db.query("update public.users set role = 'admin' where id = $1", [ADM]);
+    await asRole(db, ADM, async () => {
+      for (let i = 0; i < 25; i++) await put(`acap/${i}.webp`, ADM); // admins are exempt from the cap
+    });
+  });
 });
